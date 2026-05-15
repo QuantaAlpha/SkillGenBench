@@ -1,0 +1,28 @@
+{
+  "task_id": "F5TTS_gen06",
+  "evaluation_type": "heuristic",
+  "output_kind": "audio",
+  "task_family": "artifact_generation",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "audio_open",
+    "sample_rate",
+    "duration_range"
+  ],
+  "thresholds": {
+    "sample_rate": 24000,
+    "min_duration": 15.0,
+    "max_duration": 35.0,
+    "min_rms_db": -60.0,
+    "max_rms_db": -10.0
+  },
+  "required_outputs": [
+    "synthesized_sway.wav"
+  ],
+  "pass_input_dir": false,
+  "notes": "Validates that audio was generated with correct format (24kHz WAV, single-channel), appropriate duration for the digital photography text passage (15-35 seconds), and contains non-silent speech content. While the task specifies Sway Sampling inference strategy, the evaluation focuses on verifiable output characteristics rather than internal generation method, as the sampling strategy cannot be directly verified from the output file alone. The heuristic checks ensure the output meets all specified technical requirements: valid WAV format, 24kHz sample rate, appropriate duration, and detectable audio energy indicating successful speech synthesis."
+}

@@ -1,0 +1,6 @@
+[source]
+source = "domain_knowledge_doc"
+repo_name = "Empirical_Discovery_Simulation_Simulation_Environment"
+repo_slug = "empirical-discovery-simulation-simulation-environment"
+collection_slug = "clbench_Empirical_Discovery_Simulation_Simulation_Environment"
+skill_scope = "task"

@@ -1,0 +1,31 @@
+{
+  "task_id": "Diffusers_gen05",
+  "evaluation_type": "heuristic",
+  "output_kind": "image",
+  "task_family": "artifact_transform",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/input/countryside_landscape.png",
+  "reference_type": "input_image",
+  "reference_strategy": "input_statistics_comparison",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "image_open",
+    "image_dimensions",
+    "niqe"
+  ],
+  "thresholds": {
+    "width": 10240,
+    "height": 5760,
+    "channels": 3,
+    "mode": "RGB",
+    "min_file_size_mb": 15,
+    "max_file_size_mb": 50,
+    "histogram_similarity_threshold": 0.85,
+    "niqe_max": 6.0
+  },
+  "required_outputs": [
+    "upscaled_countryside.png"
+  ],
+  "pass_input_dir": false,
+  "notes": "Validates 4x super-resolution upscaling from 2560×1440 to 10240×5760. Uses histogram_similarity against input to verify scene content preservation (within 15% tolerance mapped to 0.85 threshold). NIQE score ensures perceptual quality of upscaled output. File size range validates proper PNG encoding without excessive compression. The reference_relpath points to the input image for statistical comparison to confirm the countryside scene is preserved rather than hallucinated."
+}

@@ -1,0 +1,25 @@
+{
+  "task_id": "Pillow_gen03",
+  "evaluation_type": "reference",
+  "output_kind": "binary",
+  "task_family": "analysis",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/Pillow_gen03_input/source.png",
+  "reference_type": "image",
+  "reference_strategy": "source_image_for_conversion_validation",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "file_exists"
+  ],
+  "thresholds": {
+    "ssim_min": 0.95,
+    "format": "GIF",
+    "mode": "P",
+    "has_transparency": true
+  },
+  "required_outputs": [
+    "output.gif"
+  ],
+  "pass_input_dir": true,
+  "notes": "Validates PNG to GIF conversion with transparency preservation. The reference PNG is used to verify dimensions match and visual similarity is maintained. Additional heuristic checks verify: (1) output is valid GIF format, (2) image mode is palette-based ('P'), (3) transparency index exists in image info dictionary, (4) SSIM against reference confirms visual fidelity. The transparency preservation is validated by checking the 'transparency' key in the GIF's info dict and comparing visual appearance against the source PNG."
+}

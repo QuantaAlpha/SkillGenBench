@@ -1,0 +1,14 @@
+{
+  "task_id": "Pillow_gen01",
+  "source": "code_repo",
+  "repo_name": "Pillow",
+  "repo_slug": "pillow",
+  "collection_slug": "pillow",
+  "skill_scope": "task",
+  "available_modes": [
+    "good_skill"
+  ],
+  "submission_kind": "script",
+  "submission_target_file": "",
+  "expected_output_file": "output.gif",
+}

@@ -1,0 +1,226 @@
+{
+  "task_id": "currency_budget_normalizer_001",
+  "test_id": "tc_bundle_001",
+  "setup_code": "import math\nimport numpy as np",
+  "function_name": "solve",
+  "solution_code": "def solve(input_data):\n    \"\"\"Currency Conversion & Budget Normalization tool.\n\n    Document-specific constants are hardcoded here per requirements.\n    \"\"\"\n    # --- Document constants (Unit Normalization: Currency; Dec 31, 2024 fixed rates) ---\n    # Rates are quoted as: 1 USD = rate * (currency)\n    RATES = {\n        'USD': 1.0,\n        'EUR': 0.85,\n        'GBP': 0.77,\n        'CNY': 7.25,\n        'JPY': 152.0,\n        'CHF': 0.92,\n        'AUD': 1.48,\n    }\n    EXCHANGE_RATE_DATE = '2024-12-31'  # Output schema requirement\n\n    # Split proportions tolerance (Phase 5: Split Payments)\n    SUM_TOL = 0.001\n\n    # Numeric tolerance for conversion consistency check (Pre-Output Validation: Logical Validation)\n    # Not specified explicitly; use a tight tolerance suitable for floating arithmetic.\n    CONV_TOL = 1e-6\n\n    budget = input_data.get('budget', None)\n    payment_currency = input_data.get('payment_currency', None)\n    provided_usd = input_data.get('provided_converted_to_usd', None)\n\n    hard_violations = []\n    soft_warnings = []\n\n    def hard(parameter, provided_value, required_range, violation_type):\n        hard_violations.append({\n            'parameter': parameter,\n            'provided_value': provided_value,\n            'required_range': required_range,\n            'violation_type': violation_type\n        })\n\n    # Default currency_conversion block (must always exist)\n    currency_conversion = {\n        'original_currency': payment_currency,\n        'original_amount': budget if isinstance(budget, (int, float)) else None,\n        'converted_to_usd': 0.0,\n        'exchange_rate_date': EXCHANGE_RATE_DATE\n    }\n\n    # Validate payment_currency presence/type\n    if payment_currency is None:\n        hard('payment_currency', None, 'USD|EUR|GBP|CNY|JPY|CHF|AUD or split object', 'invalid_value')\n        status = 'HARD_FAIL'\n        return {\n            'status': status,\n            'currency_conversion': currency_conversion,\n            'hard_violations': hard_violations,\n            'soft_warnings': soft_warnings\n        }\n\n    # Validate budget for single-currency conversion\n    if isinstance(payment_currency, str):\n        cur = payment_currency.upper()\n        currency_conversion['original_currency'] = cur\n\n        if cur not in RATES:\n            hard('payment_currency', payment_currency, 'USD, EUR, GBP, CNY, JPY, CHF, AUD', 'invalid_value')\n        if budget is None or not isinstance(budget, (int, float)):\n            hard('budget', budget, 'number', 'invalid_value')\n\n        if not hard_violations:\n            if cur == 'USD':\n                converted = float(budget)\n            else:\n                # Formula: budget_usd = budget_local / exchange_rate (Unit Normalization: Currency)\n                converted = float(budget) / float(RATES[cur])\n\n            currency_conversion['converted_to_usd'] = converted\n\n            # Pre-output conversion check if provided\n            if provided_usd is not None:\n                if not isinstance(provided_usd, (int, float)):\n                    hard('provided_converted_to_usd', provided_usd, 'number', 'invalid_value')\n                else:\n                    if abs(float(provided_usd) - converted) > CONV_TOL:\n                        hard('currency_conversion', {'computed': converted, 'provided': provided_usd},\n                             'provided_converted_to_usd must equal budget_local / exchange_rate', 'invalid_value')\n\n    elif isinstance(payment_currency, dict):\n        # Split payment: validate proportions sum to 1.0 (±0.001) (Phase 5)\n        split = {}\n        total_prop = 0.0\n        invalid_codes = []\n        invalid_props = []\n\n        for k, v in payment_currency.items():\n            code = str(k).upper()\n            split[code] = v\n            if code not in RATES:\n                invalid_codes.append(code)\n            if not isinstance(v, (int, float)):\n                invalid_props.append({code: v})\n            else:\n                total_prop += float(v)\n\n        currency_conversion['original_currency'] = split\n        currency_conversion['original_amount'] = None  # split doesn't have a single original amount\n\n        if invalid_codes:\n            hard('payment_currency', invalid_codes, 'USD, EUR, GBP, CNY, JPY, CHF, AUD', 'invalid_value')\n        if invalid_props:\n            hard('payment_currency', invalid_props, 'all proportions must be numbers', 'invalid_value')\n\n        if not hard_violations:\n            if abs(total_prop - 1.0) > SUM_TOL:\n                hard('payment_currency', {'sum': total_prop, 'split': split}, 'split proportions must sum to 1.0 ±0.001', 'invalid_value')\n\n        # For this tool, if split is valid, compute a normalized USD factor for auditability.\n        # Since no per-currency amounts are provided, interpret `budget` as the total budget in USD-equivalent cap\n        # distributed by proportions across currencies, then converted back to USD.\n        # This yields: converted_to_usd = budget * sum_i (prop_i / rate_i)\n        # (consistent with formula USD = local/rate, with local = budget*prop in that currency unit).\n        if not hard_violations:\n            if budget is None or not isinstance(budget, (int, float)):\n                hard('budget', budget, 'number (total budget to allocate across split)', 'invalid_value')\n            else:\n                factor = 0.0\n                for code, prop in split.items():\n                    factor += float(prop) / float(RATES[code])\n                converted = float(budget) * factor\n                currency_conversion['converted_to_usd'] = converted\n\n                if provided_usd is not None:\n                    if not isinstance(provided_usd, (int, float)):\n                        hard('provided_converted_to_usd', provided_usd, 'number', 'invalid_value')\n                    else:\n                        if abs(float(provided_usd) - converted) > CONV_TOL:\n                            hard('currency_conversion', {'computed': converted, 'provided': provided_usd},\n                                 'provided_converted_to_usd must match split conversion math', 'invalid_value')\n\n    else:\n        hard('payment_currency', payment_currency, 'string currency code or split object', 'invalid_value')\n\n    status = 'HARD_FAIL' if hard_violations else 'CLEAR'\n\n    # Ensure converted_to_usd is positive number per pre-output validation.\n    # If conversion failed, it may be 0.0; keep as-is but hard fail already.\n    return {\n        'status': status,\n        'currency_conversion': currency_conversion,\n        'hard_violations': hard_violations,\n        'soft_warnings': soft_warnings\n    }\n",
+  "test_cases": [
+    {
+      "input": {
+        "budget": 68000000,
+        "payment_currency": "EUR",
+        "provided_converted_to_usd": null
+      },
+      "expected_output": {
+        "status": "CLEAR",
+        "currency_conversion": {
+          "original_currency": "EUR",
+          "original_amount": 68000000,
+          "converted_to_usd": 80000000.0,
+          "exchange_rate_date": "2024-12-31"
+        },
+        "hard_violations": [],
+        "soft_warnings": []
+      }
+    },
+    {
+      "input": {
+        "budget": 120000000,
+        "payment_currency": "USD",
+        "provided_converted_to_usd": 120000000
+      },
+      "expected_output": {
+        "status": "CLEAR",
+        "currency_conversion": {
+          "original_currency": "USD",
+          "original_amount": 120000000,
+          "converted_to_usd": 120000000.0,
+          "exchange_rate_date": "2024-12-31"
+        },
+        "hard_violations": [],
+        "soft_warnings": []
+      }
+    },
+    {
+      "input": {
+        "budget": 100000000,
+        "payment_currency": "JPY",
+        "provided_converted_to_usd": 700000.0
+      },
+      "expected_output": {
+        "status": "HARD_FAIL",
+        "currency_conversion": {
+          "original_currency": "JPY",
+          "original_amount": 100000000,
+          "converted_to_usd": 657894.7368421053,
+          "exchange_rate_date": "2024-12-31"
+        },
+        "hard_violations": [
+          {
+            "parameter": "currency_conversion",
+            "provided_value": {
+              "computed": 657894.7368421053,
+              "provided": 700000.0
+            },
+            "required_range": "provided_converted_to_usd must equal budget_local / exchange_rate",
+            "violation_type": "invalid_value"
+          }
+        ],
+        "soft_warnings": []
+      }
+    },
+    {
+      "input": {
+        "budget": 50000000,
+        "payment_currency": "INR",
+        "provided_converted_to_usd": null
+      },
+      "expected_output": {
+        "status": "HARD_FAIL",
+        "currency_conversion": {
+          "original_currency": "INR",
+          "original_amount": 50000000,
+          "converted_to_usd": 0.0,
+          "exchange_rate_date": "2024-12-31"
+        },
+        "hard_violations": [
+          {
+            "parameter": "payment_currency",
+            "provided_value": "INR",
+            "required_range": "USD, EUR, GBP, CNY, JPY, CHF, AUD",
+            "violation_type": "invalid_value"
+          }
+        ],
+        "soft_warnings": []
+      }
+    },
+    {
+      "input": {
+        "budget": 180000000,
+        "payment_currency": {
+          "USD": 0.5,
+          "EUR": 0.3,
+          "JPY": 0.2
+        },
+        "provided_converted_to_usd": null
+      },
+      "expected_output": {
+        "status": "CLEAR",
+        "currency_conversion": {
+          "original_currency": {
+            "USD": 0.5,
+            "EUR": 0.3,
+            "JPY": 0.2
+          },
+          "original_amount": null,
+          "converted_to_usd": 153766253.86996904,
+          "exchange_rate_date": "2024-12-31"
+        },
+        "hard_violations": [],
+        "soft_warnings": []
+      }
+    },
+    {
+      "input": {
+        "budget": 120000000,
+        "payment_currency": {
+          "EUR": 0.6,
+          "USD": 0.35,
+          "JPY": 0.1
+        },
+        "provided_converted_to_usd": null
+      },
+      "expected_output": {
+        "status": "HARD_FAIL",
+        "currency_conversion": {
+          "original_currency": {
+            "EUR": 0.6,
+            "USD": 0.35,
+            "JPY": 0.1
+          },
+          "original_amount": null,
+          "converted_to_usd": 0.0,
+          "exchange_rate_date": "2024-12-31"
+        },
+        "hard_violations": [
+          {
+            "parameter": "payment_currency",
+            "provided_value": {
+              "sum": 1.05,
+              "split": {
+                "EUR": 0.6,
+                "USD": 0.35,
+                "JPY": 0.1
+              }
+            },
+            "required_range": "split proportions must sum to 1.0 ±0.001",
+            "violation_type": "invalid_value"
+          }
+        ],
+        "soft_warnings": []
+      }
+    },
+    {
+      "input": {
+        "budget": 85000000,
+        "payment_currency": "EUR",
+        "provided_converted_to_usd": 85000000
+      },
+      "expected_output": {
+        "status": "HARD_FAIL",
+        "currency_conversion": {
+          "original_currency": "EUR",
+          "original_amount": 85000000,
+          "converted_to_usd": 100000000.0,
+          "exchange_rate_date": "2024-12-31"
+        },
+        "hard_violations": [
+          {
+            "parameter": "currency_conversion",
+            "provided_value": {
+              "computed": 100000000.0,
+              "provided": 85000000
+            },
+            "required_range": "provided_converted_to_usd must equal budget_local / exchange_rate",
+            "violation_type": "invalid_value"
+          }
+        ],
+        "soft_warnings": []
+      }
+    },
+    {
+      "input": {
+        "budget": 100000000,
+        "payment_currency": {
+          "USD": 0.7,
+          "INR": 0.3
+        },
+        "provided_converted_to_usd": null
+      },
+      "expected_output": {
+        "status": "HARD_FAIL",
+        "currency_conversion": {
+          "original_currency": {
+            "USD": 0.7,
+            "INR": 0.3
+          },
+          "original_amount": null,
+          "converted_to_usd": 0.0,
+          "exchange_rate_date": "2024-12-31"
+        },
+        "hard_violations": [
+          {
+            "parameter": "payment_currency",
+            "provided_value": [
+              "INR"
+            ],
+            "required_range": "USD, EUR, GBP, CNY, JPY, CHF, AUD",
+            "violation_type": "invalid_value"
+          }
+        ],
+        "soft_warnings": []
+      }
+    }
+  ],
+  "timeout_seconds": 120
+}

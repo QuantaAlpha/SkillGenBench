@@ -1,0 +1,31 @@
+{
+  "task_id": "Remotion_gen03",
+  "evaluation_type": "heuristic",
+  "output_kind": "audio",
+  "task_family": "artifact_generation",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/input_audio/source.wav",
+  "reference_type": "input_audio",
+  "reference_strategy": "duration_and_spectral_comparison",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "audio_open",
+    "sample_rate",
+    "duration_range"
+  ],
+  "thresholds": {
+    "sample_rate": 48000,
+    "bit_depth": 16,
+    "num_channels": 2,
+    "duration_tolerance_ms": 10,
+    "right_channel_peak_lufs": -3.0,
+    "right_channel_peak_tolerance_db": 0.5,
+    "min_dynamic_windows": 5,
+    "min_spectral_correlation": 0.7
+  },
+  "required_outputs": [
+    "loudness_meter.wav"
+  ],
+  "pass_input_dir": false,
+  "notes": "Heuristic evaluation verifies: (1) valid stereo WAV file at 48kHz/16-bit, (2) duration matches input within 10ms, (3) left channel contains audio spectrally similar to input, (4) right channel contains distinct loudness meter signal normalized to -3dB LUFS (±0.5dB), (5) right channel exhibits dynamic variation correlated with left channel loudness across at least 5 time windows. Reference audio is needed to validate duration matching and left channel content."
+}

@@ -1,0 +1,6 @@
+[source]
+source = "code_doc"
+repo_name = "scrapy"
+repo_slug = "scrapy"
+collection_slug = "scrapy"
+skill_scope = "task"

@@ -1,0 +1,14 @@
+{
+  "task_id": "F5TTS_gen02",
+  "source": "code_repo",
+  "repo_name": "F5TTS",
+  "repo_slug": "f5tts",
+  "collection_slug": "f5tts",
+  "skill_scope": "task",
+  "available_modes": [
+    "good_skill"
+  ],
+  "submission_kind": "script",
+  "submission_target_file": "",
+  "expected_output_file": "digital_photography_tts.wav",
+}

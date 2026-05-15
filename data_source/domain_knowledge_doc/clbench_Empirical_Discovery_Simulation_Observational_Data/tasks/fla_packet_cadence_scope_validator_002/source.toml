@@ -1,0 +1,6 @@
+[source]
+source = "domain_knowledge_doc"
+repo_name = "Empirical_Discovery_Simulation_Observational_Data"
+repo_slug = "empirical-discovery-simulation-observational-data"
+collection_slug = "clbench_Empirical_Discovery_Simulation_Observational_Data"
+skill_scope = "task"

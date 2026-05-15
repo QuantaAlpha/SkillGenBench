@@ -1,0 +1,6 @@
+[source]
+source = "code_doc"
+repo_name = "neurokit2"
+repo_slug = "neurokit2"
+collection_slug = "neurokit2"
+skill_scope = "task"

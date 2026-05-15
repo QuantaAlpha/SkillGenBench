@@ -1,0 +1,6 @@
+[source]
+source = "code_repo"
+repo_name = "ScrapeGraphAI"
+repo_slug = "scrapegraphai"
+collection_slug = "scrapegraphai"
+skill_scope = "task"

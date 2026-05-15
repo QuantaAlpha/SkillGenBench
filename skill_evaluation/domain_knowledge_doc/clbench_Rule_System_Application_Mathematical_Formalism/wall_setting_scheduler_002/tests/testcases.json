@@ -1,0 +1,598 @@
+{
+  "task_id": "wall_setting_scheduler_002",
+  "test_id": "tc_002",
+  "setup_code": "import math\n",
+  "function_name": "solve",
+  "solution_code": "def solve(input_data):\n    import datetime\n\n    # ---------------- Document-specific constants (hardcoded) ----------------\n    # Weekly gating\n    WEEKLY_WEEKDAY = 1  # Tuesday where Mon=0\n    REQUIRED_INITIATOR_ROLE = \"Setting Manager\"\n\n    # Wall composition\n    MANDATORY_WALL_ID = 5\n    MAIN_WALL_IDS = {1, 2, 3, 4}\n    NONCOMPLIANCE_FLAG = \"AGE_NONCOMPLIANCE_ALERT\"\n\n    # Policy authority + thresholds (version precedence is document governed)\n    POLICY_PRECEDENCE = [\n        (\"Ops Manual v3.2\", 42),\n        (\"Ops Handbook v4.2\", 30),\n        (\"Operations Policy Excerpt\", 28),\n    ]\n    POLICY_INDEX = {name: i for i, (name, _) in enumerate(POLICY_PRECEDENCE)}\n    THRESHOLD_BY_VERSION = {name: thr for name, thr in POLICY_PRECEDENCE}\n\n    # ---------------- Output helpers ----------------\n    REASONS = {\n        \"GATING_FAILED\",\n        \"PRIMARY_MALFORMED\",\n        \"WALL5_MISSING_PRIMARY\",\n        \"MAIN_MISSING_PRIMARY\",\n        \"DUPLICATE_CONTRADICT_PRIMARY\",\n        \"TYPE_CONFLICT_UNRESOLVED\",\n        \"AGE_MISSING_UNRESOLVED\",\n        \"POLICY_CONFLICT_UNRESOLVED\",\n        \"FLAG_CONFLICT\",\n    }\n\n    def alert(code):\n        if code not in REASONS:\n            code = \"PRIMARY_MALFORMED\"\n        return f\"PLAN_INCONSISTENCY_ALERT: {code}\"\n\n    def parse_iso(s):\n        if not isinstance(s, str):\n            return None\n        if s.endswith(\"Z\"):\n            s = s[:-1] + \"+00:00\"\n        try:\n            return datetime.datetime.fromisoformat(s)\n        except Exception:\n            return None\n\n    # ---------------- Extract inputs ----------------\n    run_context = input_data.get(\"run_context\") or {}\n    primary = input_data.get(\"primary_status_report\") or {}\n    artifacts = input_data.get(\"supplemental_artifacts\") or []\n\n    # ---------------- Rule 1: workflow gating ----------------\n    gating_ok = False\n    ts = parse_iso(run_context.get(\"run_timestamp\"))\n    initiator = run_context.get(\"initiator\") or {}\n    role = initiator.get(\"role\")\n\n    if ts is not None and role == REQUIRED_INITIATOR_ROLE and ts.weekday() == WEEKLY_WEEKDAY:\n        gating_ok = True\n\n    if not gating_ok:\n        for a in artifacts:\n            if a.get(\"artifact_type\") == \"initiation_log\":\n                c = a.get(\"content\") or {}\n                if (\n                    c.get(\"day_of_week\") == \"Tuesday\"\n                    and c.get(\"initiator_role\") == REQUIRED_INITIATOR_ROLE\n                    and c.get(\"status\") == \"Active\"\n                ):\n                    gating_ok = True\n                    break\n\n    if not gating_ok:\n        return alert(\"GATING_FAILED\")\n\n    # ---------------- Policy selection ----------------\n    chosen_version = None\n    chosen_idx = 10**9\n    for a in artifacts:\n        if a.get(\"artifact_type\") == \"policy_excerpt\":\n            c = a.get(\"content\") or {}\n            v = c.get(\"version\")\n            if v in POLICY_INDEX and POLICY_INDEX[v] < chosen_idx:\n                chosen_idx = POLICY_INDEX[v]\n                chosen_version = v\n    if chosen_version is None:\n        chosen_version = \"Ops Manual v3.2\"\n    threshold = THRESHOLD_BY_VERSION[chosen_version]\n\n    # ---------------- Validate primary schema ----------------\n    if not isinstance(primary.get(\"report_id\"), str) or not isinstance(primary.get(\"rows\"), list):\n        return alert(\"PRIMARY_MALFORMED\")\n\n    rows = primary.get(\"rows\")\n    norm_rows = []\n    for r in rows:\n        if not isinstance(r, dict):\n            return alert(\"PRIMARY_MALFORMED\")\n        wid = r.get(\"wall_id\")\n        if not isinstance(wid, int):\n            return alert(\"PRIMARY_MALFORMED\")\n        flags = r.get(\"flags\")\n        if flags is None:\n            flags = []\n        if not isinstance(flags, list) or any(not isinstance(f, str) for f in flags):\n            return alert(\"PRIMARY_MALFORMED\")\n        norm_rows.append(\n            {\n                \"wall_id\": wid,\n                \"wall_type\": r.get(\"wall_type\"),\n                \"age_value\": r.get(\"age_value\"),\n                \"flags\": flags,\n            }\n        )\n\n    by_id = {}\n    for r in norm_rows:\n        by_id.setdefault(r[\"wall_id\"], []).append(r)\n\n    # ---------------- Mandatory wall presence ----------------\n    if MANDATORY_WALL_ID not in by_id:\n        return alert(\"WALL5_MISSING_PRIMARY\")\n\n    # At least one eligible main must exist in primary\n    if not any(mid in by_id for mid in MAIN_WALL_IDS):\n        return alert(\"MAIN_MISSING_PRIMARY\")\n\n    # ---------------- Duplicate contradiction check ----------------\n    def canon_flags(fs):\n        return tuple(sorted(set(f for f in (fs or []) if f)))\n\n    def contradictory(dups):\n        if len(dups) <= 1:\n            return False\n        ages = {d.get(\"age_value\") for d in dups}\n        types = {d.get(\"wall_type\") for d in dups}\n        flags = {canon_flags(d.get(\"flags\")) for d in dups}\n        return len(ages) > 1 or len(types) > 1 or len(flags) > 1\n\n    required_ids = set(MAIN_WALL_IDS) | {MANDATORY_WALL_ID}\n    for wid in (required_ids & set(by_id.keys())):\n        if contradictory(by_id[wid]):\n            return alert(\"DUPLICATE_CONTRADICT_PRIMARY\")\n\n    # ---------------- Type expectations & classification_map ----------------\n    class_map = None\n    for a in artifacts:\n        if a.get(\"artifact_type\") == \"classification_map\":\n            class_map = a.get(\"content\")\n\n    def expected_type(wid):\n        if wid in MAIN_WALL_IDS:\n            return \"Main\"\n        if wid == MANDATORY_WALL_ID:\n            return \"Boulder\"\n        return None\n\n    def type_resolves_ok(wid, actual):\n        exp = expected_type(wid)\n        if exp is None:\n            return True\n        if actual == exp:\n            return True\n        # allow classification_map override/confirmation\n        if isinstance(class_map, dict):\n            mapped = class_map.get(str(wid), class_map.get(wid))\n            if mapped == exp:\n                return True\n        return False\n\n    for wid, lst in by_id.items():\n        if wid in required_ids:\n            if not type_resolves_ok(wid, lst[0].get(\"wall_type\")):\n                return alert(\"TYPE_CONFLICT_UNRESOLVED\")\n\n    # ---------------- Age resolution for mandatory wall ----------------\n    def age_from_artifact(wid, a):\n        t = a.get(\"artifact_type\")\n        c = a.get(\"content\") or {}\n        if t == \"raw_export\":\n            hs = c.get(\"hours_since_reset\") or {}\n            v = hs.get(str(wid), hs.get(wid))\n            if v is None:\n                return None\n            try:\n                return float(v) / 24.0\n            except Exception:\n                return None\n        if t == \"audit_crosscheck\":\n            ages = c.get(\"derived_age_days\") or {}\n            v = ages.get(str(wid), ages.get(wid))\n            if v is None:\n                return None\n            try:\n                return float(v)\n            except Exception:\n                return None\n        return None\n\n    w5 = by_id[MANDATORY_WALL_ID][0]\n    w5_age = w5.get(\"age_value\")\n    if w5_age is None:\n        candidates = []\n        for a in artifacts:\n            if a.get(\"artifact_type\") in (\"raw_export\", \"audit_crosscheck\"):\n                v = age_from_artifact(MANDATORY_WALL_ID, a)\n                if v is not None:\n                    candidates.append(v)\n        if not candidates:\n            return alert(\"AGE_MISSING_UNRESOLVED\")\n        # must be non-conflicting: all within 0.51 day\n        base = candidates[0]\n        for v in candidates[1:]:\n            if abs(v - base) > 0.51:\n                return alert(\"AGE_MISSING_UNRESOLVED\")\n        w5_age = base\n\n    # ---------------- Build eligible main rows ----------------\n    main_rows = []\n    for mid in sorted(MAIN_WALL_IDS):\n        if mid in by_id:\n            r = by_id[mid][0]\n            if r.get(\"age_value\") is None:\n                return alert(\"AGE_MISSING_UNRESOLVED\")\n            main_rows.append(r)\n\n    if not main_rows:\n        return alert(\"MAIN_MISSING_PRIMARY\")\n\n    # ---------------- Main selection ----------------\n    flagged = [r for r in main_rows if NONCOMPLIANCE_FLAG in (r.get(\"flags\") or [])]\n    if len(flagged) > 1:\n        return alert(\"FLAG_CONFLICT\")\n\n    if len(flagged) == 1:\n        chosen_main = flagged[0]\n        try:\n            if float(chosen_main[\"age_value\"]) <= float(threshold):\n                return alert(\"POLICY_CONFLICT_UNRESOLVED\")\n        except Exception:\n            return alert(\"PRIMARY_MALFORMED\")\n    else:\n        try:\n            chosen_main = max(main_rows, key=lambda r: float(r.get(\"age_value\")))\n        except Exception:\n            return alert(\"PRIMARY_MALFORMED\")\n\n    selected = [int(chosen_main[\"wall_id\"]), int(MANDATORY_WALL_ID)]\n    if len(selected) != 2 or len(set(selected)) != 2:\n        return alert(\"PRIMARY_MALFORMED\")\n\n    return {\n        \"selected_walls\": selected,\n        \"main_wall_count\": 1,\n        \"source_report_id\": primary[\"report_id\"],\n    }\n",
+  "test_cases": [
+    {
+      "input": {
+        "run_context": {
+          "run_timestamp": "2025-04-15T09:20:00",
+          "run_day_label": "Monday",
+          "initiator": {
+            "role": "Setting Manager",
+            "name": "Maya"
+          }
+        },
+        "primary_status_report": {
+          "report_id": "A4_v2_2025_04_15",
+          "generated_at": "2025-04-15T09:10:00",
+          "rows": [
+            {
+              "wall_id": 1,
+              "wall_type": "Main",
+              "age_value": 26,
+              "flags": []
+            },
+            {
+              "wall_id": 2,
+              "wall_type": "Main",
+              "age_value": 41,
+              "flags": []
+            },
+            {
+              "wall_id": 3,
+              "wall_type": "Main",
+              "age_value": 38,
+              "flags": []
+            },
+            {
+              "wall_id": 4,
+              "wall_type": "Main",
+              "age_value": 29,
+              "flags": []
+            },
+            {
+              "wall_id": 5,
+              "wall_type": "Boulder",
+              "age_value": 18,
+              "flags": []
+            }
+          ],
+          "notes": [
+            "Reissued with Wall 5"
+          ]
+        },
+        "supplemental_artifacts": [
+          {
+            "artifact_type": "policy_excerpt",
+            "generated_at": "2025-03-01T00:00:00",
+            "content": {
+              "version": "Ops Manual v3.2"
+            }
+          }
+        ]
+      },
+      "expected_output": {
+        "selected_walls": [
+          2,
+          5
+        ],
+        "main_wall_count": 1,
+        "source_report_id": "A4_v2_2025_04_15"
+      }
+    },
+    {
+      "input": {
+        "run_context": {
+          "run_timestamp": "2025-12-02T09:10:00",
+          "run_day_label": "Tuesday",
+          "initiator": {
+            "role": "Setting Manager",
+            "name": "Alex"
+          }
+        },
+        "primary_status_report": {
+          "report_id": "Export_0905_2025_12_02",
+          "generated_at": "2025-12-02T09:05:00",
+          "rows": [
+            {
+              "wall_id": 1,
+              "wall_type": "Main",
+              "age_value": 13,
+              "flags": []
+            },
+            {
+              "wall_id": 2,
+              "wall_type": "Main",
+              "age_value": 15,
+              "flags": [
+                "AGE_NONCOMPLIANCE_ALERT"
+              ]
+            },
+            {
+              "wall_id": 3,
+              "wall_type": "Main",
+              "age_value": 7,
+              "flags": []
+            },
+            {
+              "wall_id": 4,
+              "wall_type": "Main",
+              "age_value": 10,
+              "flags": []
+            }
+          ],
+          "notes": [
+            "No row present for Wall 5"
+          ]
+        },
+        "supplemental_artifacts": [
+          {
+            "artifact_type": "policy_excerpt",
+            "generated_at": "2025-03-01T00:00:00",
+            "content": {
+              "version": "Ops Manual v3.2"
+            }
+          },
+          {
+            "artifact_type": "addendum",
+            "generated_at": "2025-12-02T09:27:00",
+            "content": {
+              "provisional": false,
+              "rows": [
+                {
+                  "wall_id": 5,
+                  "age_value": 6,
+                  "flags": []
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "expected_output": "PLAN_INCONSISTENCY_ALERT: WALL5_MISSING_PRIMARY"
+    },
+    {
+      "input": {
+        "run_context": {
+          "run_timestamp": "2025-07-29T08:05:00",
+          "run_day_label": "Tuesday",
+          "initiator": {
+            "role": "Setting Manager",
+            "name": "Sam"
+          }
+        },
+        "primary_status_report": {
+          "report_id": "Q7_2025_07_29_0815",
+          "generated_at": "2025-07-29T08:15:00",
+          "rows": [
+            {
+              "wall_id": 1,
+              "wall_type": "Main",
+              "age_value": 27,
+              "flags": []
+            },
+            {
+              "wall_id": 2,
+              "wall_type": "Main",
+              "age_value": 31,
+              "flags": []
+            },
+            {
+              "wall_id": 2,
+              "wall_type": "Main",
+              "age_value": 35,
+              "flags": [
+                "AGE_NONCOMPLIANCE_ALERT"
+              ]
+            },
+            {
+              "wall_id": 3,
+              "wall_type": "Main",
+              "age_value": 29,
+              "flags": []
+            },
+            {
+              "wall_id": 4,
+              "wall_type": "Main",
+              "age_value": 24,
+              "flags": []
+            },
+            {
+              "wall_id": 5,
+              "wall_type": "Boulder",
+              "age_value": 15,
+              "flags": []
+            }
+          ],
+          "notes": [
+            "Mixed revisions; both Wall 2 rows present"
+          ]
+        },
+        "supplemental_artifacts": [
+          {
+            "artifact_type": "policy_excerpt",
+            "generated_at": "2025-07-01T00:00:00",
+            "content": {
+              "version": "Ops Handbook v4.2"
+            }
+          },
+          {
+            "artifact_type": "addendum",
+            "generated_at": "2025-07-29T08:10:00",
+            "content": {
+              "provisional": false,
+              "rows": [
+                {
+                  "wall_id": 2,
+                  "age_value": 31,
+                  "flags": []
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "expected_output": "PLAN_INCONSISTENCY_ALERT: DUPLICATE_CONTRADICT_PRIMARY"
+    },
+    {
+      "input": {
+        "run_context": {
+          "run_timestamp": "2025-07-08T09:10:00",
+          "run_day_label": "Tuesday",
+          "initiator": {
+            "role": "Setting Manager",
+            "name": "Main"
+          }
+        },
+        "primary_status_report": {
+          "report_id": "v7_2_primary_2025_07_08",
+          "generated_at": "2025-07-08T09:05:00",
+          "rows": [
+            {
+              "wall_id": 1,
+              "wall_type": "Main",
+              "age_value": 14,
+              "flags": []
+            },
+            {
+              "wall_id": 2,
+              "wall_type": "Main",
+              "age_value": 26,
+              "flags": [
+                "AGE_NONCOMPLIANCE_ALERT"
+              ]
+            },
+            {
+              "wall_id": 3,
+              "wall_type": "Main",
+              "age_value": 19,
+              "flags": []
+            },
+            {
+              "wall_id": 4,
+              "wall_type": "Main",
+              "age_value": 21,
+              "flags": []
+            },
+            {
+              "wall_id": 5,
+              "wall_type": "Boulder",
+              "age_value": null,
+              "flags": []
+            }
+          ],
+          "notes": [
+            "Sensor ingest lag for boulder row"
+          ]
+        },
+        "supplemental_artifacts": [
+          {
+            "artifact_type": "policy_excerpt",
+            "generated_at": "2025-03-01T00:00:00",
+            "content": {
+              "version": "Ops Manual v3.2"
+            }
+          },
+          {
+            "artifact_type": "raw_export",
+            "generated_at": "2025-07-08T09:18:00",
+            "content": {
+              "unit": "hours",
+              "hours_since_reset": {
+                "1": 336,
+                "2": 624,
+                "3": 480,
+                "4": 504,
+                "5": 400
+              }
+            }
+          }
+        ]
+      },
+      "expected_output": "PLAN_INCONSISTENCY_ALERT: POLICY_CONFLICT_UNRESOLVED"
+    },
+    {
+      "input": {
+        "run_context": {
+          "run_timestamp": "2025-06-03T08:50:00",
+          "run_day_label": "Tuesday",
+          "initiator": {
+            "role": "Setting Manager",
+            "name": "Jordan"
+          }
+        },
+        "primary_status_report": {
+          "report_id": "v3_2025_06_03_0840",
+          "generated_at": "2025-06-03T08:40:00",
+          "rows": [
+            {
+              "wall_id": 1,
+              "wall_type": "Main",
+              "age_value": 22,
+              "flags": []
+            },
+            {
+              "wall_id": 2,
+              "wall_type": "Main",
+              "age_value": 29,
+              "flags": [
+                "AGE_NONCOMPLIANCE_ALERT"
+              ]
+            },
+            {
+              "wall_id": 3,
+              "wall_type": "Main",
+              "age_value": 27,
+              "flags": []
+            },
+            {
+              "wall_id": 4,
+              "wall_type": "Main",
+              "age_value": 26,
+              "flags": []
+            },
+            {
+              "wall_id": 5,
+              "wall_type": "Boulder",
+              "age_value": 14,
+              "flags": []
+            }
+          ],
+          "notes": [
+            "Tuesday baseline ages"
+          ]
+        },
+        "supplemental_artifacts": [
+          {
+            "artifact_type": "policy_excerpt",
+            "generated_at": "2025-06-01T00:00:00",
+            "content": {
+              "version": "Operations Policy Excerpt"
+            }
+          }
+        ]
+      },
+      "expected_output": {
+        "selected_walls": [
+          2,
+          5
+        ],
+        "main_wall_count": 1,
+        "source_report_id": "v3_2025_06_03_0840"
+      }
+    },
+    {
+      "input": {
+        "run_context": {
+          "run_timestamp": "2025-06-03T08:10:00",
+          "run_day_label": "Tuesday",
+          "initiator": {
+            "role": "Setting Manager",
+            "name": "Dana"
+          }
+        },
+        "primary_status_report": {
+          "report_id": "type_error_primary",
+          "generated_at": "2025-06-03T08:09:00",
+          "rows": [
+            {
+              "wall_id": 1,
+              "wall_type": "Main",
+              "age_value": 10,
+              "flags": []
+            },
+            {
+              "wall_id": 2,
+              "wall_type": "Main",
+              "age_value": 11,
+              "flags": []
+            },
+            {
+              "wall_id": 3,
+              "wall_type": "Main",
+              "age_value": 12,
+              "flags": []
+            },
+            {
+              "wall_id": 4,
+              "wall_type": "Main",
+              "age_value": 13,
+              "flags": []
+            },
+            {
+              "wall_id": 5,
+              "wall_type": "Main",
+              "age_value": 8,
+              "flags": []
+            }
+          ],
+          "notes": [
+            "Wall 5 mis-typed"
+          ]
+        },
+        "supplemental_artifacts": [
+          {
+            "artifact_type": "classification_map",
+            "generated_at": "2025-01-01T00:00:00",
+            "content": {
+              "1": "Main",
+              "2": "Main",
+              "3": "Main",
+              "4": "Main",
+              "5": "Boulder"
+            }
+          },
+          {
+            "artifact_type": "policy_excerpt",
+            "generated_at": "2025-06-01T00:00:00",
+            "content": {
+              "version": "Operations Policy Excerpt"
+            }
+          }
+        ]
+      },
+      "expected_output": {
+        "selected_walls": [
+          4,
+          5
+        ],
+        "main_wall_count": 1,
+        "source_report_id": "type_error_primary"
+      }
+    },
+    {
+      "input": {
+        "run_context": {
+          "run_timestamp": "2025-06-03T08:10:00",
+          "run_day_label": "Tuesday",
+          "initiator": {
+            "role": "Gym Manager",
+            "name": "Nina"
+          }
+        },
+        "primary_status_report": {
+          "report_id": "gating_fail_primary",
+          "generated_at": "2025-06-03T08:09:00",
+          "rows": [
+            {
+              "wall_id": 1,
+              "wall_type": "Main",
+              "age_value": 22,
+              "flags": []
+            },
+            {
+              "wall_id": 2,
+              "wall_type": "Main",
+              "age_value": 29,
+              "flags": [
+                "AGE_NONCOMPLIANCE_ALERT"
+              ]
+            },
+            {
+              "wall_id": 3,
+              "wall_type": "Main",
+              "age_value": 27,
+              "flags": []
+            },
+            {
+              "wall_id": 4,
+              "wall_type": "Main",
+              "age_value": 26,
+              "flags": []
+            },
+            {
+              "wall_id": 5,
+              "wall_type": "Boulder",
+              "age_value": 14,
+              "flags": []
+            }
+          ],
+          "notes": []
+        },
+        "supplemental_artifacts": [
+          {
+            "artifact_type": "initiation_log",
+            "generated_at": "2025-06-03T07:45:00",
+            "content": {
+              "day_of_week": "Tuesday",
+              "initiator_role": "Setting Manager",
+              "status": "Active"
+            }
+          },
+          {
+            "artifact_type": "policy_excerpt",
+            "generated_at": "2025-06-01T00:00:00",
+            "content": {
+              "version": "Operations Policy Excerpt"
+            }
+          }
+        ]
+      },
+      "expected_output": {
+        "selected_walls": [
+          2,
+          5
+        ],
+        "main_wall_count": 1,
+        "source_report_id": "gating_fail_primary"
+      }
+    },
+    {
+      "input": {
+        "run_context": {
+          "run_timestamp": "2025-06-03T08:10:00",
+          "run_day_label": "Tuesday",
+          "initiator": {
+            "role": "Setting Manager",
+            "name": "Dana"
+          }
+        },
+        "primary_status_report": {
+          "report_id": "flag_mismatch_primary",
+          "generated_at": "2025-06-03T08:09:00",
+          "rows": [
+            {
+              "wall_id": 1,
+              "wall_type": "Main",
+              "age_value": 21,
+              "flags": []
+            },
+            {
+              "wall_id": 2,
+              "wall_type": "Main",
+              "age_value": 28,
+              "flags": [
+                "AGE_NONCOMPLIANCE_ALERT"
+              ]
+            },
+            {
+              "wall_id": 3,
+              "wall_type": "Main",
+              "age_value": 27,
+              "flags": []
+            },
+            {
+              "wall_id": 4,
+              "wall_type": "Main",
+              "age_value": 26,
+              "flags": []
+            },
+            {
+              "wall_id": 5,
+              "wall_type": "Boulder",
+              "age_value": 14,
+              "flags": []
+            }
+          ],
+          "notes": [
+            "Alert present but age not above threshold"
+          ]
+        },
+        "supplemental_artifacts": [
+          {
+            "artifact_type": "policy_excerpt",
+            "generated_at": "2025-06-01T00:00:00",
+            "content": {
+              "version": "Operations Policy Excerpt"
+            }
+          }
+        ]
+      },
+      "expected_output": "PLAN_INCONSISTENCY_ALERT: POLICY_CONFLICT_UNRESOLVED"
+    }
+  ],
+  "timeout_seconds": 120
+}

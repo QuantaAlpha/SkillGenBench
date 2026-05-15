@@ -1,0 +1,41 @@
+[task]
+task_id = "VideoPose3D_gtb01"
+source = "code_repo"
+repo_name = "VideoPose3D"
+repo_slug = "videopose3d"
+collection_slug = "videopose3d"
+status = "enabled"
+status_reason = ""
+
+[runtime]
+docker_image = "heavy"
+needs_reference_repo = false
+reference_repo_name = ""
+
+[submission]
+kind = "script"
+target_file = ""
+
+[expected]
+output_file = "pose3d_output.npz"
+
+[context]
+input_dir = "context/input"
+docs_dir = "context/docs"
+
+[validation]
+tests_dir = "tests"
+runner = "tests/test.sh"
+expects_ctrf = true
+expects_reward = true
+
+[evaluation]
+type = "reference"
+output_kind = "binary"
+reference_mode = "single_file"
+reference_relpath = "groundtruth/VideoPose3D_gtb01/pose3d_reference.npz"
+
+[skill]
+scope = "task"
+default_method = "origin_good_skill"
+skill_supported = true

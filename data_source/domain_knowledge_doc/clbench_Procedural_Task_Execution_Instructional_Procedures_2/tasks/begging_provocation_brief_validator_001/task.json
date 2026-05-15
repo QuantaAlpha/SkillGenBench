@@ -1,0 +1,12 @@
+{
+  "task_id": "begging_provocation_brief_validator_001",
+  "source": "domain_knowledge_doc",
+  "repo_name": "Procedural_Task_Execution_Instructional_Procedures_2",
+  "repo_slug": "procedural-task-execution-instructional-procedures-2",
+  "collection_slug": "clbench_Procedural_Task_Execution_Instructional_Procedures_2",
+  "skill_scope": "task",
+  "skill_supported": true,
+  "submission_kind": "agent_output",
+  "submission_target_file": "agent_output.py",
+  "expected_output_file": "",
+}

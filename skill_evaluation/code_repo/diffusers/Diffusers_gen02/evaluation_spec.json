@@ -1,0 +1,28 @@
+{
+  "task_id": "Diffusers_gen02",
+  "evaluation_type": "heuristic",
+  "output_kind": "image",
+  "task_family": "artifact_transform",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "image_open",
+    "image_dimensions",
+    "niqe"
+  ],
+  "thresholds": {
+    "width": 2048,
+    "height": 2048,
+    "mode": "RGB",
+    "min_file_size_mb": 3.0,
+    "max_niqe": 6.0
+  },
+  "required_outputs": [
+    "upscaled_output.png"
+  ],
+  "pass_input_dir": false,
+  "notes": "Heuristic evaluation validates: (1) valid PNG file, (2) exact dimensions 2048x2048, (3) RGB color mode, (4) file size exceeds 3MB indicating diffusion-generated detail rather than simple interpolation, (5) NIQE score below 6.0 for reasonable perceptual quality. The combination of file size and quality metrics helps distinguish diffusion-based super-resolution from conventional upscaling methods."
+}

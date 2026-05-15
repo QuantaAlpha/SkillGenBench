@@ -1,0 +1,45 @@
+{
+  "task_id": "spectrum_concentration_estimator_008",
+  "type": "function",
+  "question": "Implement `solve(input_data)` that estimates an unknown sample concentration by fitting its measured spectrum as a scaled version of a calibration spectral shape derived from provided calibration spectra.\n\nINPUT (dict):\n- 'wavelength_nm': list[float] — wavelength grid (nm), same length for all spectra.\n- 'calibration': list[dict] — each dict has:\n  - 'concentration_uM': float\n  - 'signal': list[float] — spectrum on the same wavelength grid\n- 'unknown_signal': list[float] — unknown spectrum on the same wavelength grid\n\nOUTPUT (dict):\n- 'concentration_uM': float — estimated concentration\n- 'concentration_uncertainty_uM': float — 1-sigma uncertainty from the fit residuals\n- 'fit': dict with:\n  - 'scale': float — fitted scale factor relative to the derived unit-concentration shape\n  - 'baseline': float — fitted constant baseline offset\n  - 'rmse': float — root-mean-square error of the spectral fit\n  - 'r2': float — coefficient of determination for the fit\n- 'shape_ok': bool — whether the unknown spectrum shape is consistent with the calibration shape according to the procedure\n- 'flags': list[str] — any triggered conditions (e.g., out-of-range, poor-shape, ill-conditioned)\n\nRULES (from the document):\n- Treat the calibration set as obeying a linear scaling relationship between spectrum and concentration; derive a single reference shape from all calibrations and then fit the unknown as (scale * shape + baseline).\n- Use least-squares fitting across all wavelengths (multi-wavelength fit), not single-wavelength.\n- Estimate uncertainty from residual variance and the parameter covariance of the linear least-squares model.\n- Detect and flag shape deviation when the normalized residual is above the document tolerance; also flag if the estimated concentration is outside the calibration concentration range.\n- Use dataset-related analysis only; do not invent missing units.\n",
+  "expected_output": {
+    "format": "dict",
+    "key_results": {
+      "concentration_uM": "float",
+      "concentration_uncertainty_uM": "float",
+      "shape_ok": "bool",
+      "flags": "list[str]"
+    }
+  },
+  "info_locations": [
+    {
+      "name": "System Context",
+      "location": "System Context / constraints",
+      "description": "Dataset-only analysis, no invented units, concise technical tone, end with clarification if needed."
+    },
+    {
+      "name": "User Questions",
+      "location": "User Questions / Question 1",
+      "description": "Provides example spectral calibration table with wavelength in nm and concentrations in μM, implying linear scaling (Beer–Lambert-type behavior)."
+    }
+  ],
+  "domain_knowledge_needed": [
+    {
+      "knowledge": "Linear spectral scaling with concentration (Beer–Lambert-like proportionality) and least-squares fitting with uncertainty from covariance",
+      "in_document": true
+    }
+  ],
+  "reasoning_steps": [
+    "Validate input shapes and monotonic wavelength grid",
+    "Derive reference spectral shape by regressing calibration signals vs concentration at each wavelength (with intercept)",
+    "Fit unknown spectrum to reference shape with baseline via linear least squares",
+    "Convert fitted scale to concentration using the reference normalization",
+    "Compute uncertainty from residual variance and (X^T X)^{-1}",
+    "Compute goodness-of-fit and shape deviation metric; set flags"
+  ],
+  "computation_chain_length": 6,
+  "anti_contamination": {
+    "why_not_pretrain": "The exact fitting procedure, tolerance, and flagging logic are defined by the provided document context and must be hardcoded; generic spectral fitting alone will not match required outputs.",
+    "why_skill_helps": "Requires implementing multi-step linear regression, uncertainty propagation, and rule-based flagging robustly across diverse inputs."
+  }
+}

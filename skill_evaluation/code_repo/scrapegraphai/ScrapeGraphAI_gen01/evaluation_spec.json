@@ -1,0 +1,33 @@
+{
+  "task_id": "ScrapeGraphAI_gen01",
+  "evaluation_type": "reference",
+  "output_kind": "json",
+  "task_family": "extraction",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/reference/ScrapeGraphAI_gen01/sections_reference.json",
+  "reference_type": "json",
+  "reference_strategy": "structural_comparison",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "json_parse",
+    "json_schema",
+    "field_constraints",
+    "json_exact_match"
+  ],
+  "thresholds": {
+    "min_top_level_sections": 5,
+    "min_nested_subsections": 3,
+    "required_keys_exact": [
+      "title",
+      "content",
+      "children"
+    ],
+    "schema_match_score": 1.0,
+    "structural_similarity": 0.95
+  },
+  "required_outputs": [
+    "sections.json"
+  ],
+  "pass_input_dir": false,
+  "notes": "Evaluation compares against a reference extraction of the Wikipedia artificial neural networks page. The reference captures the expected hierarchical structure with h2 top-level sections and h3 subsections. Validation enforces: (1) valid JSON with root array, (2) exact three-key schema per section object (title, content, children), (3) minimum 5 top-level sections and 3 nested subsections, (4) structural similarity of at least 95% for nesting depth and parent-child relationships, (5) depth-first traversal order matching document flow. The reference serves as the canonical structure but allows minor content variations due to HTML parsing differences."
+}

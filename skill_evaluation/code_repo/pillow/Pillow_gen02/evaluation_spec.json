@@ -1,0 +1,25 @@
+{
+  "task_id": "Pillow_gen02",
+  "evaluation_type": "reference",
+  "output_kind": "binary",
+  "task_family": "analysis",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/Pillow_gen02/output.gif",
+  "reference_type": "image",
+  "reference_strategy": "exact_transparency_preservation",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "file_exists"
+  ],
+  "thresholds": {
+    "width": 50,
+    "height": 50,
+    "mode": "P",
+    "ssim_min": 0.99
+  },
+  "required_outputs": [
+    "output.gif"
+  ],
+  "pass_input_dir": false,
+  "notes": "Task requires converting a palette-mode PNG with transparency to GIF while preserving transparency. The reference GIF demonstrates correct transparency index preservation. Validation checks: (1) output is a valid GIF image, (2) dimensions match 50×50, (3) mode is palette 'P', (4) SSIM against reference is ≥0.99 to ensure transparency and visual fidelity are preserved. The high SSIM threshold ensures that transparent regions remain transparent and no opaque artifacts are introduced."
+}

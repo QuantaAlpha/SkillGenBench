@@ -1,0 +1,282 @@
+{
+  "task_id": "roof_beam_count_and_order_validator_007",
+  "test_id": "tc_007",
+  "setup_code": "import math\nimport numpy as np\n",
+  "function_name": "solve",
+  "solution_code": "def solve(input_data):\n    \"\"\"Model-Aware Roof Beam Count Validator for CLOUDLAB kits.\"\"\"\n\n    model = input_data.get('model')\n    observed = dict(input_data.get('observed_inventory') or {})\n    seq = list(input_data.get('install_sequence') or [])\n\n    # --- Document-specific constants ---\n    # Roof beam counts per model from Product Contents—Frame Poles (Pages 7-9).\n    # Only roof support beams are modeled here: E/F for non-D, and G/E/F for D-series.\n    EXPECTED = {\n        # Non-D models (E and F counts)\n        'AC-CBA422': {'E': 1, 'F': 2},  # p7\n        'AC-CBA722': {'E': 1, 'F': 2},  # p7\n        'AC-CBA632': {'E': 1, 'F': 2},  # p7\n        'AC-CBA642': {'E': 1, 'F': 2},  # p7\n        'AC-CBA733': {'E': 2, 'F': 2},  # p8/p14 figure shows extra F; inventory shows E/F present; counts for E/F are 2/2 on p7-8 block\n        'AC-CBA844': {'E': 2, 'F': 2},  # p8/p14\n        'AC-CBA866': {'E': 2, 'F': 2},  # p8/p14\n        'AC-CBA816': {'E': 4, 'F': 4},  # p8\n        'AC-CBA894': {'E': 4, 'F': 4},  # p8\n        'AC-CBA811': {'E': 6, 'F': 6},  # p8\n        'AC-CBA899': {'E': 6, 'F': 6},  # p8\n        # D-series models (G, E, F)\n        'AC-CBD632': {'G': 2, 'E': 1, 'F': 2},  # p9 NOTE: E x1\n        'AC-CBD864': {'G': 2, 'E': 2, 'F': 2},  # p9 NOTE: E x2\n        'AC-CBD743': {'G': 2, 'E': 1, 'F': 2},  # p9\n    }\n\n    # Required installation order from Tent Setup steps:\n    # Non-D: add roof support beams (E) then (F) (Pages 14, 18, 22).\n    # D-series: add roof support beams (G), (E) then (F) (Page 26).\n    NON_D_ORDER = ['E', 'F']\n    D_ORDER = ['G', 'E', 'F']\n\n    def is_d_series(m):\n        return isinstance(m, str) and m.startswith('AC-CBD')\n\n    issues = []\n\n    if model not in EXPECTED:\n        return {\n            'expected_inventory': {},\n            'inventory_ok': False,\n            'sequence_ok': False,\n            'issues': [\n                {\n                    'type': 'unknown_model',\n                    'beam': None,\n                    'message': 'Model not recognized; cannot validate roof beam counts or installation order.',\n                    'refs': ['Product Contents—Frame Poles (Pages 7-9)']\n                }\n            ]\n        }\n\n    expected = EXPECTED[model]\n\n    # Normalize observed counts for relevant beams\n    for k in ['E', 'F', 'G']:\n        if k not in observed:\n            observed[k] = 0\n\n    # Extra beams: any provided key not relevant OR relevant letter with count>0 when not expected\n    provided_keys = set((input_data.get('observed_inventory') or {}).keys())\n    for k in sorted(provided_keys):\n        if k not in ['E', 'F', 'G']:\n            issues.append({\n                'type': 'extra_beam',\n                'beam': k,\n                'message': f\"Beam '{k}' is not a recognized roof beam letter for this validator.\",\n                'refs': ['Product Contents—Frame Poles (Pages 7-9)']\n            })\n        elif k not in expected and (input_data.get('observed_inventory') or {}).get(k, 0) != 0:\n            issues.append({\n                'type': 'extra_beam',\n                'beam': k,\n                'message': f\"Beam '{k}' is not used for model {model} but was provided in inventory.\",\n                'refs': ['Product Contents—Frame Poles (Pages 7-9)']\n            })\n\n    # Count validation for expected beams\n    inventory_ok = True\n    for beam, exp_count in expected.items():\n        obs_count = observed.get(beam, 0)\n        if obs_count != exp_count:\n            inventory_ok = False\n            if obs_count == 0 and exp_count > 0:\n                issues.append({\n                    'type': 'missing_beam',\n                    'beam': beam,\n                    'message': f\"Missing roof beam '{beam}': expected {exp_count}, observed 0.\",\n                    'refs': ['Product Contents—Frame Poles (Pages 7-9)']\n                })\n            else:\n                issues.append({\n                    'type': 'count_mismatch',\n                    'beam': beam,\n                    'message': f\"Roof beam '{beam}' count mismatch: expected {exp_count}, observed {obs_count}.\",\n                    'refs': ['Product Contents—Frame Poles (Pages 7-9)']\n                })\n\n    # Also flag extra counts for relevant letters not expected (e.g., G in non-D)\n    for beam in ['E', 'F', 'G']:\n        if beam not in expected and observed.get(beam, 0) > 0:\n            inventory_ok = False\n            issues.append({\n                'type': 'extra_beam',\n                'beam': beam,\n                'message': f\"Extra roof beam '{beam}' for model {model}: expected 0, observed {observed.get(beam, 0)}.\",\n                'refs': ['Product Contents—Frame Poles (Pages 7-9)']\n            })\n\n    # Sequence validation\n    required = D_ORDER if is_d_series(model) else NON_D_ORDER\n\n    # Accept exact match only (order and content), since manual specifies the order.\n    sequence_ok = (seq == required)\n    if not sequence_ok:\n        refs = ['Tent Setup (Pages 26)'] if is_d_series(model) else ['Tent Setup (Pages 14, 18, 22)']\n        issues.append({\n            'type': 'sequence_error',\n            'beam': None,\n            'message': f\"Incorrect roof beam installation order for model {model}: required {required}, got {seq}.\",\n            'refs': refs\n        })\n\n    # D-series special note about E count differences (Page 9 note and Page 26 note)\n    if is_d_series(model):\n        if model in ('AC-CBD632', 'AC-CBD864'):\n            issues.append({\n                'type': 'd_series_note',\n                'beam': 'E',\n                'message': 'D-series note: E roof bar count differs by model (CBD632 vs CBD864). Verify you have the correct E count for your specific model.',\n                'refs': ['Product Contents—Frame Poles (Page 9 NOTE)', 'Tent Setup (Page 26 NOTE)']\n            })\n\n    return {\n        'expected_inventory': dict(expected),\n        'inventory_ok': bool(inventory_ok) and all(i['type'] != 'unknown_model' for i in issues),\n        'sequence_ok': bool(sequence_ok),\n        'issues': issues\n    }\n",
+  "test_cases": [
+    {
+      "input": {
+        "model": "AC-CBA894",
+        "observed_inventory": {
+          "E": 4,
+          "F": 4
+        },
+        "install_sequence": [
+          "E",
+          "F"
+        ]
+      },
+      "expected_output": {
+        "expected_inventory": {
+          "E": 4,
+          "F": 4
+        },
+        "inventory_ok": true,
+        "sequence_ok": true,
+        "issues": []
+      }
+    },
+    {
+      "input": {
+        "model": "AC-CBA894",
+        "observed_inventory": {
+          "E": 4,
+          "F": 4
+        },
+        "install_sequence": [
+          "F",
+          "E"
+        ]
+      },
+      "expected_output": {
+        "expected_inventory": {
+          "E": 4,
+          "F": 4
+        },
+        "inventory_ok": true,
+        "sequence_ok": false,
+        "issues": [
+          {
+            "type": "sequence_error",
+            "beam": null,
+            "message": "Incorrect roof beam installation order for model AC-CBA894: required ['E', 'F'], got ['F', 'E'].",
+            "refs": [
+              "Tent Setup (Pages 14, 18, 22)"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "model": "AC-CBD632",
+        "observed_inventory": {
+          "G": 2,
+          "E": 2,
+          "F": 2
+        },
+        "install_sequence": [
+          "G",
+          "E",
+          "F"
+        ]
+      },
+      "expected_output": {
+        "expected_inventory": {
+          "G": 2,
+          "E": 1,
+          "F": 2
+        },
+        "inventory_ok": false,
+        "sequence_ok": true,
+        "issues": [
+          {
+            "type": "count_mismatch",
+            "beam": "E",
+            "message": "Roof beam 'E' count mismatch: expected 1, observed 2.",
+            "refs": [
+              "Product Contents—Frame Poles (Pages 7-9)"
+            ]
+          },
+          {
+            "type": "d_series_note",
+            "beam": "E",
+            "message": "D-series note: E roof bar count differs by model (CBD632 vs CBD864). Verify you have the correct E count for your specific model.",
+            "refs": [
+              "Product Contents—Frame Poles (Page 9 NOTE)",
+              "Tent Setup (Page 26 NOTE)"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "model": "AC-CBD864",
+        "observed_inventory": {
+          "G": 2,
+          "E": 2,
+          "F": 2
+        },
+        "install_sequence": [
+          "E",
+          "G",
+          "F"
+        ]
+      },
+      "expected_output": {
+        "expected_inventory": {
+          "G": 2,
+          "E": 2,
+          "F": 2
+        },
+        "inventory_ok": true,
+        "sequence_ok": false,
+        "issues": [
+          {
+            "type": "sequence_error",
+            "beam": null,
+            "message": "Incorrect roof beam installation order for model AC-CBD864: required ['G', 'E', 'F'], got ['E', 'G', 'F'].",
+            "refs": [
+              "Tent Setup (Pages 26)"
+            ]
+          },
+          {
+            "type": "d_series_note",
+            "beam": "E",
+            "message": "D-series note: E roof bar count differs by model (CBD632 vs CBD864). Verify you have the correct E count for your specific model.",
+            "refs": [
+              "Product Contents—Frame Poles (Page 9 NOTE)",
+              "Tent Setup (Page 26 NOTE)"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "model": "AC-CBA816",
+        "observed_inventory": {
+          "E": 4,
+          "F": 4,
+          "G": 2
+        },
+        "install_sequence": [
+          "E",
+          "F"
+        ]
+      },
+      "expected_output": {
+        "expected_inventory": {
+          "E": 4,
+          "F": 4
+        },
+        "inventory_ok": false,
+        "sequence_ok": true,
+        "issues": [
+          {
+            "type": "extra_beam",
+            "beam": "G",
+            "message": "Beam 'G' is not used for model AC-CBA816 but was provided in inventory.",
+            "refs": [
+              "Product Contents—Frame Poles (Pages 7-9)"
+            ]
+          },
+          {
+            "type": "extra_beam",
+            "beam": "G",
+            "message": "Extra roof beam 'G' for model AC-CBA816: expected 0, observed 2.",
+            "refs": [
+              "Product Contents—Frame Poles (Pages 7-9)"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "model": "AC-CBA811",
+        "observed_inventory": {
+          "E": 6
+        },
+        "install_sequence": [
+          "E",
+          "F"
+        ]
+      },
+      "expected_output": {
+        "expected_inventory": {
+          "E": 6,
+          "F": 6
+        },
+        "inventory_ok": false,
+        "sequence_ok": true,
+        "issues": [
+          {
+            "type": "missing_beam",
+            "beam": "F",
+            "message": "Missing roof beam 'F': expected 6, observed 0.",
+            "refs": [
+              "Product Contents—Frame Poles (Pages 7-9)"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "model": "AC-CBD743",
+        "observed_inventory": {
+          "G": 2,
+          "E": 1,
+          "F": 2,
+          "H": 1
+        },
+        "install_sequence": [
+          "G",
+          "E",
+          "F"
+        ]
+      },
+      "expected_output": {
+        "expected_inventory": {
+          "G": 2,
+          "E": 1,
+          "F": 2
+        },
+        "inventory_ok": true,
+        "sequence_ok": true,
+        "issues": [
+          {
+            "type": "extra_beam",
+            "beam": "H",
+            "message": "Beam 'H' is not a recognized roof beam letter for this validator.",
+            "refs": [
+              "Product Contents—Frame Poles (Pages 7-9)"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "model": "AC-CBA999",
+        "observed_inventory": {
+          "E": 1,
+          "F": 2
+        },
+        "install_sequence": [
+          "E",
+          "F"
+        ]
+      },
+      "expected_output": {
+        "expected_inventory": {},
+        "inventory_ok": false,
+        "sequence_ok": false,
+        "issues": [
+          {
+            "type": "unknown_model",
+            "beam": null,
+            "message": "Model not recognized; cannot validate roof beam counts or installation order.",
+            "refs": [
+              "Product Contents—Frame Poles (Pages 7-9)"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "timeout_seconds": 120
+}

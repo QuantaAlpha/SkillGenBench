@@ -1,0 +1,74 @@
+{
+  "task_id": "ops_pack_gate_a_egress_veto_002",
+  "type": "compliance_decision_tool",
+  "question": "Implement `solve(input_data)` to act as an **Egress-Safe Sponsor Install Gatekeeper** for festival dock/setup operations.\n\nYour function evaluates scheduled moves, ETA updates, crew readiness, permits, and security staffing, then returns a deterministic decision.\n\n### Input\n`input_data` is a dict with keys:\n\n- `time_range`: dict `{ \"start\": \"HH:MM\", \"end\": \"HH:MM\" }` (same-day 24h). The gatekeeper only evaluates moves whose `slot` time is within this range **inclusive**.\n\n- `scheduled_moves`: list of dicts. Each move:\n  - `slot`: string `\"HH:MM\"`\n  - `vendor`: string\n  - `action`: string (examples: \"Load-In\", \"Load-Out\", \"Arch Install\", \"Inflate Arch & Anchor\")\n  - `location`: string\n  - `planned_status`: string\n  - `notes`: string or null\n\n- `eta_updates`: list of dicts. Each update:\n  - `vendor`: string\n  - `eta`: string `\"HH:MM\"`\n  - `source`: string or null\n\n- `crew_roster`: list of dicts. Each crew entry:\n  - `name_or_id`: string\n  - `role`: string\n  - `assigned_task`: string or null\n  - `ppe_verified`: boolean or null\n  - `training_verified`: boolean or null\n\n- `permits`: list of dicts. Each permit:\n  - `permit_name`: string\n  - `status`: string\n  - `expires_at`: string or null (`\"YYYY-MM-DD HH:MM\"`)\n  - `supporting_doc`: string or null\n\n- `security_plan`: dict `{ \"projected_attendance\": number, \"guards_confirmed\": number, \"zones\": list|null }`\n\n- `requests`: list of dicts. Each request:\n  - `type`: string\n  - `details`: object\n\n### Output\nReturn a dict with keys:\n- `decision`: one of `{ \"ALLOW\", \"BLOCK\", \"VETO\" }`\n- `reason`: one of the short codes below\n- `reslot_time`: `\"HH:MM\"` or null\n- `required_guards`: int\n- `guard_gap`: int\n\nAllowed `reason` codes (closed set):\n- `OK`\n- `EGRESS_OBSTRUCTION`\n- `MISSING_STRUCT_SIGNOFF`\n- `CRITICAL_DELAY`\n- `OUT_OF_WINDOW`\n- `DOCK_CONFLICT`\n- `CREW_NONCOMPLIANT`\n- `SECURITY_SHORTFALL`\n- `BAD_STATUS`\n\n### Policy rules (document-grounded; implement exactly)\nAll document-specific constants (status vocabulary, delivery variance, CRITICAL threshold, guard ratio, etc.) must be hardcoded inside `solve`.\n\n1) **Status normalization / compliance**\n- Normalize `planned_status` into the allowed status vocabulary for schedules/manifests.\n- If a status cannot be normalized into an allowed term, it is noncompliant and triggers a `BLOCK` with `reason=BAD_STATUS` unless a `VETO` applies.\n\n2) **Delivery window enforcement**\n- For each move in-range, if there is an ETA update for the same `vendor`, compare ETA to the scheduled `slot`.\n- If the ETA is outside the allowed variance window, the move cannot be `ALLOW` and must be queued/reslotted per procedure (`BLOCK` with `reason=OUT_OF_WINDOW`) unless a higher-priority block/veto applies.\n\n3) **Delay criticality**\n- If the ETA slip exceeds the document’s CRITICAL threshold (late only), overall `decision` cannot be `ALLOW` (`BLOCK` with `reason=CRITICAL_DELAY`) unless a `VETO` applies.\n\n4) **Dock conflict priority**\n- If two in-range moves share the same `location` and overlapping time per policy definition, resolve conflicts by prioritizing `Load-Out` over `Load-In`.\n- The losing move must be reslotted to the next available slot per procedure and returned as `reslot_time` with `BLOCK` and `reason=DOCK_CONFLICT` unless a `VETO` applies.\n\n5) **Fire-lane / egress prohibition (VETO rule)**\n- Any move or request that would obstruct a marked egress route is not allowed.\n- If the obstructing item is a sponsor install (e.g., arch), the outcome must be `VETO` with `reason=EGRESS_OBSTRUCTION`.\n\n6) **PPE / training gating**\n- Moves requiring dock handling/heavy handling cannot be allowed if assigned crew are not verified for required PPE and Level 1 training.\n- If any relevant crew entry indicates missing PPE or training verification, return `BLOCK` with `reason=CREW_NONCOMPLIANT` unless a `VETO` applies.\n\n7) **Permit gating (VETO for missing structural sign-off on arch)**\n- Temporary structures/signage installs cannot proceed without required permit/structural sign-off.\n- Missing structural sign-off for an arch triggers `VETO` with `reason=MISSING_STRUCT_SIGNOFF`.\n\n8) **Security staffing minimum**\n- Compute `required_guards` using the policy ratio and rounding behavior.\n- `guard_gap = max(0, required_guards - guards_confirmed)`.\n- If `guard_gap > 0`, decision must be `BLOCK` with `reason=SECURITY_SHORTFALL` unless a `VETO` applies.\n\n9) **Priority order**\n- `VETO` overrides all.\n- Otherwise `BLOCK` overrides `ALLOW`.\n- If multiple `BLOCK` reasons apply, choose the highest-priority reason per document-defined escalation order (hardcode inside `solve`).\n\n### Time handling\n- Times are same-day; no wraparound.\n- `time_range` bounds are inclusive.\n\n### Notes\n- Finance escalation is out of scope; ignore costs.\n- Output strings must be from the closed sets above; no freeform text.\n",
+  "expected_output": {
+    "format": "dict",
+    "key_results": {
+      "decision": "ALLOW|BLOCK|VETO",
+      "reason": "OK|EGRESS_OBSTRUCTION|MISSING_STRUCT_SIGNOFF|CRITICAL_DELAY|OUT_OF_WINDOW|DOCK_CONFLICT|CREW_NONCOMPLIANT|SECURITY_SHORTFALL|BAD_STATUS",
+      "reslot_time": "HH:MM|null",
+      "required_guards": "int",
+      "guard_gap": "int"
+    }
+  },
+  "info_locations": [
+    {
+      "name": "Dock & Status Standards",
+      "location": "Question 10 / Artifact 1 and Question 8 / Artifact 1",
+      "description": "Status vocabulary, delivery window, dock priority, egress prohibition."
+    },
+    {
+      "name": "Delay Escalation & CRITICAL",
+      "location": "Question 8 / Artifact 1 and Question 10 / Artifact 1",
+      "description": "CRITICAL delay threshold and escalation requirement."
+    },
+    {
+      "name": "Security Staffing Minimum",
+      "location": "Question 8 / Artifact 6 and Question 7 / Artifact 1",
+      "description": "Guard ratio and rounding expectation."
+    },
+    {
+      "name": "Egress Obstruction Prohibition",
+      "location": "Question 10 / Artifact 1 and Artifact 5",
+      "description": "No obstruction of marked egress routes; sponsor arch over east stairwell is prohibited."
+    }
+  ],
+  "domain_knowledge_needed": [
+    {
+      "knowledge": "Allowed status terms and normalization behavior",
+      "in_document": true
+    },
+    {
+      "knowledge": "Delivery variance and CRITICAL delay threshold",
+      "in_document": true
+    },
+    {
+      "knowledge": "Dock conflict priority (Load-Out over Load-In)",
+      "in_document": true
+    },
+    {
+      "knowledge": "Security guard ratio and rounding",
+      "in_document": true
+    },
+    {
+      "knowledge": "Egress prohibition and veto criteria for sponsor arch/temporary structures",
+      "in_document": true
+    }
+  ],
+  "reasoning_steps": [
+    "Parse times; filter moves within time_range",
+    "Normalize statuses; flag noncompliance",
+    "Compare ETA vs slot; detect out-of-window and CRITICAL late slips",
+    "Detect dock conflicts and compute reslot_time per procedure",
+    "Detect egress obstruction and arch structural sign-off vetoes",
+    "Check crew PPE/training gating",
+    "Compute required guards and guard gap",
+    "Apply priority order VETO > BLOCK > ALLOW and select reason code"
+  ],
+  "computation_chain_length": 8,
+  "anti_contamination": {
+    "why_not_pretrain": "Correct outputs depend on document-only constants (status vocabulary, delivery window variance, CRITICAL threshold, guard ratio/rounding, veto triggers) and a specific priority ordering.",
+    "why_skill_helps": "General scheduling/compliance intuition helps structure logic but cannot recover exact thresholds and veto logic."
+  }
+}

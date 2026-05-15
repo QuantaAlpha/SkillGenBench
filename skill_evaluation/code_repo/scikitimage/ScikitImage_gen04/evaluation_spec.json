@@ -1,0 +1,33 @@
+{
+  "task_id": "ScikitImage_gen04",
+  "evaluation_type": "groundtruth",
+  "output_kind": "image",
+  "task_family": "artifact_transform",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/ScikitImage_gen04/mask.png",
+  "reference_type": "image",
+  "reference_strategy": "existing_groundtruth",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "image_open",
+    "image_dimensions",
+    "ssim"
+  ],
+  "thresholds": {
+    "width": 24,
+    "height": 24,
+    "channels": 1,
+    "mode": "L",
+    "dtype": "uint8",
+    "valid_pixel_values": [
+      0,
+      255
+    ],
+    "ssim_min": 0.99
+  },
+  "required_outputs": [
+    "mask.png"
+  ],
+  "pass_input_dir": false,
+  "notes": "Binary mask generation via automatic thresholding. Ground truth mask exists for exact comparison. SSIM threshold set to 0.99 to allow for minor implementation variations in automatic thresholding algorithms while ensuring the mask structure is nearly identical. Image dimensions and pixel value constraints enforce the binary mask requirements (only 0 or 255 values allowed)."
+}

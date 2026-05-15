@@ -1,0 +1,25 @@
+{
+  "task_id": "Docling_gen01",
+  "evaluation_type": "heuristic",
+  "output_kind": "text",
+  "task_family": "analysis",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "text_nonempty",
+    "regex_constraints"
+  ],
+  "thresholds": {
+    "min_heading_count": 5,
+    "min_list_count": 2,
+    "min_link_count": 10
+  },
+  "required_outputs": [
+    "processed_document.html"
+  ],
+  "pass_input_dir": false,
+  "notes": "Validates that Docling processed the HTML document with structural transformations. Checks for: (1) file existence and non-empty content, (2) presence of heading elements in normalized hierarchy (h1, h2, h3, etc.), (3) canonical list structures (ul/ol with li elements showing proper nesting), (4) hyperlinks with preserved href attributes. Uses regex patterns to verify: heading tags exist in sufficient quantity, list elements are present with nesting indicators, and anchor tags with href attributes are preserved. Thresholds ensure minimum structural elements are present to confirm document model processing occurred rather than passthrough. Does not require exact content matching since the focus is on structural transformation validation."
+}

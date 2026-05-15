@@ -1,0 +1,12 @@
+{
+  "task_id": "currency_budget_normalizer_001",
+  "source": "domain_knowledge_doc",
+  "repo_name": "Domain_Knowledge_Reasoning_Finance_2",
+  "repo_slug": "domain-knowledge-reasoning-finance-2",
+  "collection_slug": "clbench_Domain_Knowledge_Reasoning_Finance_2",
+  "skill_scope": "task",
+  "skill_supported": true,
+  "submission_kind": "agent_output",
+  "submission_target_file": "agent_output.py",
+  "expected_output_file": "",
+}

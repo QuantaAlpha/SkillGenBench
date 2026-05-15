@@ -1,0 +1,26 @@
+{
+  "task_id": "DeScratch_gtb02",
+  "evaluation_type": "groundtruth",
+  "output_kind": "image",
+  "task_family": "detection_or_classification",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/DeScratch_02/gt/output.png",
+  "reference_type": "exact",
+  "reference_strategy": "existing_groundtruth",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "image_open",
+    "image_dimensions",
+    "ssim",
+    "psnr"
+  ],
+  "thresholds": {
+    "ssim": 0.95,
+    "psnr": 30.0
+  },
+  "required_outputs": [
+    "output.png"
+  ],
+  "pass_input_dir": false,
+  "notes": "Scratch detection mask output. Ground truth exists in groundtruth/DeScratch_02/gt directory. Using single_file mode since output is a single mask image. SSIM and PSNR thresholds set for binary mask comparison where high similarity is expected."
+}

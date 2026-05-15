@@ -1,0 +1,28 @@
+{
+  "task_id": "CoquiTTS_gen01",
+  "evaluation_type": "heuristic",
+  "output_kind": "audio",
+  "task_family": "artifact_generation",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "audio_open",
+    "sample_rate",
+    "duration_range"
+  ],
+  "thresholds": {
+    "sample_rate": 22050,
+    "duration_min": 4.0,
+    "duration_max": 8.0,
+    "rms_min": 0.01,
+    "channels": 1
+  },
+  "required_outputs": [
+    "cloned_speech.wav"
+  ],
+  "pass_input_dir": false,
+  "notes": "Validates WAV format, 22050 Hz mono audio, 4-8 second duration, and non-silent content (RMS > 0.01). Does not validate voice cloning quality or transcript accuracy, only that audio meets technical specifications for CoquiTTS output with proper preprocessing applied."
+}

@@ -1,0 +1,71 @@
+{
+  "task_id": "yule_triage_autofix_002",
+  "type": "rule_application",
+  "question": "Implement `solve(input_data)` as a **Yule static-and-runtime issue triager + auto-fixer**.\n\nINPUT: a dict with keys:\n- 'program_text': str — Yule source code for a single module containing:\n  (1) at least one `type X = struct { ... };` declaration,\n  (2) at least one `sleigh.map(...)` over a `Sleigh<Present<...>>`,\n  (3) at least one `match (p) { Present(v) => ...; None => ...; }` inside that map,\n  (4) at least one lambda whose body contains an `if (...) { ... } else { ... }` block.\n\nOUTPUT: a dict with keys (shallow only):\n- 'status': str — one of {'OK','HAS_ISSUES'}\n- 'stage': str — the earliest compilation stage where an issue is detected, one of {'Lexing','Parsing','Symbol resolution','Type inference','Borrow/mutability checks','IR lowering','Interpreter or backend codegen'}\n- 'diag_count': int — number of diagnostics emitted\n- 'diag_codes': list[str] — ordered diagnostic codes in pipeline order\n- 'fixed_program': str — corrected Yule program text (empty string if parsing fails)\n\nRULES (from the document; apply in pipeline order):\n- Parsing must follow the Compact BNF and semicolon/statement-terminator rules; `if (...) { ... } else { ... }` is an expression form and must not be broken by stray statement terminators.\n- Field access is only valid on structs via `g.name` (Structs & Enums → Field access). Accessing a field on a `Present<T>` wrapper is a type error; you must access the payload bound by `Present(v)`.\n- `gift expr;` / `return expr;` returns from the enclosing `elf` function (Quick reference; Semantics). Using it inside a lambda is invalid for producing the lambda’s value; lambdas must yield by expression.\n- `sleigh.map<T,U>(s: Sleigh<T>, f: (T)->U)` requires arity 2 and the function argument must be unary; arity mismatches are compile-time errors (Standard library → Sleigh operations; Error model).\n- `open(p)` on `None` is a runtime error with the documented error string; unsafe unwrapping must be reported as runtime hazard unless guarded by `match` or `present.is_some` (Types: Deep Dive → Present semantics; Error model).\n- Classify each issue by the earliest stage it would be detected per the Compilation Model stages.\n\nDiagnostics:\n- Emit diagnostics in a linear order that mirrors the compilation stages.\n- Each diagnostic code must be one of:\n  'PARSE_SEMI_IF_ELSE', 'TYPE_FIELD_ON_PRESENT', 'TYPE_MAP_ARITY', 'TYPE_GIFT_IN_LAMBDA', 'RUNTIME_OPEN_NONE_HAZARD'.\n- Only include diagnostics that actually apply to the input.\n\nAuto-fix requirements (when parsing succeeds):\n- Fix `if/else` semicolon/terminator mistakes inside lambda blocks.\n- Replace invalid `gift`/`return` inside lambdas with expression-yielding form.\n- Fix field access confusion by using the payload variable from `Present(v)`.\n- Fix `sleigh.map` arity issues by rewriting to the correct 2-argument call.\n- For `open(...)` hazards, rewrite to the document’s preferred safe optional handling (use `match` or `present.unwrap_or` / `present.is_some` + `open`).\n\nAnti-contamination note: do not assume a specific struct or field name; infer from the input program text.",
+  "expected_output": {
+    "format": "dict",
+    "key_results": {
+      "status": "OK|HAS_ISSUES",
+      "stage": "Lexing|Parsing|Symbol resolution|Type inference|Borrow/mutability checks|IR lowering|Interpreter or backend codegen",
+      "diag_count": "int",
+      "diag_codes": "list[str]",
+      "fixed_program": "str"
+    }
+  },
+  "info_locations": [
+    {
+      "name": "Compact BNF; Lexical & concrete syntax details",
+      "location": "Quick language tour → Compact BNF; Lexical & concrete syntax details",
+      "description": "Parsing rules, stmt terminators, if/else expression form."
+    },
+    {
+      "name": "Structs & Enums (Full Syntax) → Field access",
+      "location": "Structs & Enums (Full Syntax)",
+      "description": "Valid field access syntax and meaning."
+    },
+    {
+      "name": "Quick reference; Semantics (operational)",
+      "location": "Quick reference (cheat-sheet); Semantics (operational)",
+      "description": "gift/return semantics: returns from enclosing elf."
+    },
+    {
+      "name": "Standard library → List / Sleigh operations; Error model",
+      "location": "Standard library (minimal) and Error model",
+      "description": "sleigh.map signature and arity/type errors at compile time."
+    },
+    {
+      "name": "Types: Deep Dive → Present semantics; Error model; Compilation Model → Stages",
+      "location": "Types: Deep Dive; Error model; Compilation Model",
+      "description": "open(None) runtime error; compile-time vs runtime split; stage ordering."
+    }
+  ],
+  "domain_knowledge_needed": [
+    {
+      "knowledge": "Yule parsing/BNF, semicolon rules, and if/else as expression blocks",
+      "in_document": true
+    },
+    {
+      "knowledge": "Present<T> semantics, safe unwrapping patterns, and runtime error classification",
+      "in_document": true
+    },
+    {
+      "knowledge": "sleigh.map arity/type constraints and compile-time error model",
+      "in_document": true
+    }
+  ],
+  "reasoning_steps": [
+    "Parse program using Compact BNF and detect if/else terminator violations",
+    "Resolve struct declarations and infer wrapper vs payload types",
+    "Type-check sleigh.map calls for arity and lambda parameter count",
+    "Detect field access on Present<T> wrappers vs payload variables",
+    "Detect gift/return usage inside lambdas as invalid for lambda yielding",
+    "Detect open(None) and open(variable) hazards not guarded by match/is_some",
+    "Choose earliest failing stage and emit ordered diag codes",
+    "If parsing succeeded, apply minimal behavior-preserving rewrites"
+  ],
+  "computation_chain_length": 7,
+  "anti_contamination": {
+    "why_not_pretrain": "Requires Yule-specific grammar, gift semantics, sleigh.map signature, and exact runtime/compile-time split from the provided document.",
+    "why_skill_helps": "General parsing and static analysis skills help, but correct staging and fixes depend on the spec."
+  }
+}

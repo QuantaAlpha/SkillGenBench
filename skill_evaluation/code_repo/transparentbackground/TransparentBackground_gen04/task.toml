@@ -1,0 +1,42 @@
+[task]
+task_id = "TransparentBackground_gen04"
+source = "code_repo"
+repo_name = "TransparentBackground"
+repo_slug = "transparentbackground"
+collection_slug = "transparentbackground"
+status = "enabled"
+status_reason = ""
+
+[runtime]
+docker_image = "heavy"
+needs_reference_repo = false
+reference_repo_name = ""
+
+[submission]
+kind = "script"
+target_file = ""
+
+[expected]
+output_file = "landscape_transparent.png"
+
+[context]
+input_dir = "context/input"
+docs_dir = "context/docs"
+groundtruth_dir = "context/groundtruth"
+
+[validation]
+tests_dir = "tests"
+runner = "tests/test.sh"
+expects_ctrf = true
+expects_reward = true
+
+[evaluation]
+type = "reference"
+output_kind = "image"
+reference_mode = "single_file"
+reference_relpath = "groundtruth/TransparentBackground_gen04/landscape_transparent.png"
+
+[skill]
+scope = "task"
+default_method = "origin_good_skill"
+skill_supported = true

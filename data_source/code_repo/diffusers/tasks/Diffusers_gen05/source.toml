@@ -1,0 +1,6 @@
+[source]
+source = "code_repo"
+repo_name = "Diffusers"
+repo_slug = "diffusers"
+collection_slug = "diffusers"
+skill_scope = "task"

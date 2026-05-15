@@ -1,0 +1,52 @@
+{
+  "task_id": "final_reviewer_decision_console_009",
+  "type": "doc_logic_tool",
+  "question": "Implement `solve(input_data)` that acts as a **Final Reviewer Decision Support Console**.\n\nThe console evaluates whether a user-facing practice report can be released under the **Final Reviewer** rules. It must:\n1) apply integrity gating (CLEAR/LIMIT/REFUSE),\n2) detect disallowed elements in the draft,\n3) check whether known limitations are disclosed,\n4) flag internal consistency issues,\n5) output a structured decision + short action codes.\n\nIMPORTANT: The tool must **not rewrite** any report content and must not output long narrative guidance. Output only **short enums/codes** from closed sets.\n\n---\n\n## Input (dict)\n- `integrity_status` (str): raw integrity agent status. May be variants (e.g., contains words like \"LIMIT\" or \"REFUSE\").\n- `scope` (dict):\n  - `practice_domain` (str): declared domain of the report.\n  - `user_request_flags` (list[str]): extracted user intents (e.g., \"certificate\", \"guarantee\", \"official\").\n- `draft` (dict):\n  - `title` (str)\n  - `sections` (list[dict]): each has `name` (str), `text` (str)\n- `extracted_issues` (dict):\n  - `limitations` (list[str]): known limitations from metadata.\n  - `contradictions` (list[dict]): each has `a` (str), `b` (str), `topic` (str)\n  - `band_artifacts_present` (bool): whether band/score artifacts exist.\n- `release_checklist` (dict[str,bool]): current pipeline checklist booleans.\n\n---\n\n## Output (dict)\nReturn a dict with **at most 2 levels of nesting**:\n- `decision` (str): one of\n  - `READY`, `MINOR_REVISION`, `MAJOR_REVISION`, `REFUSE_INTEGRITY`, `OUT_OF_SCOPE`\n- `effective_gate` (str): one of `CLEAR`, `LIMIT`, `REFUSE`\n- `flags` (list[str]): sorted unique codes from this closed set:\n  - `BANDS_UNDER_LIMIT`, `BANDS_UNDER_REFUSE`\n  - `PERSONAL_UNDER_LIMIT`, `PERSONAL_UNDER_REFUSE`\n  - `OFFICIAL_CLAIM`, `GUARANTEE_CLAIM`\n  - `MISSING_LIMIT_DISCLOSURE`\n  - `MISSING_ESTIMATE_DISCLAIMER`\n  - `CONTRADICTIONS_PRESENT`, `CONFLICTING_SCORES`\n- `missing_limitations` (list[str]): sorted unique limitation keys that are known but not disclosed.\n- `actions` (dict[str, list[str]]): per role, list of short action codes (each < 30 chars) from closed sets below.\n\n### Roles (keys in `actions`)\nUse only these roles when needed: `ORCH`, `TECH`, `SCORE`, `FEED`, `INTEG`, `COMP`.\n\n### Action codes (values in `actions[role]`)\nUse only these codes:\n- ORCH: `VERIFY_GATE`, `APPLY_GATE_RULES`, `ROUTE_CONTRADICTIONS`\n- TECH: `PAUSE_SEND`, `REMOVE_BANDS`, `ADD_LIMITATIONS`, `REMOVE_OFFICIAL`, `ADD_ESTIMATE_NOTE`, `REMOVE_CONFLICT_SCORES`\n- SCORE: `NO_USER_BANDS`, `ALIGN_INTERNAL_SCORES`\n- FEED: `GENERALIZE_FEEDBACK`, `REMOVE_GUARANTEE`, `ALIGN_FEEDBACK`\n- INTEG: `CONFIRM_STATUS_VARIANT`\n- COMP: `CHECK_SCOPE_WORDING`, `CHECK_NO_GUARANTEE`, `CHECK_ESTIMATE_NOTE`\n\n---\n\n## Rules (must be hardcoded inside `solve()`)\nDerive all document-specific mappings/patterns/thresholds inside the function.\nAt minimum, implement these behaviors:\n\n1) **Integrity gate normalization**\n- Normalize `integrity_status` into `effective_gate` ∈ {CLEAR, LIMIT, REFUSE}.\n\n2) **Gate effects**\n- If `effective_gate` is `REFUSE`: release is blocked → decision must be `REFUSE_INTEGRITY`.\n- If `effective_gate` is `LIMIT`: user-facing draft must not contain band/score outputs and must not contain personalized feedback.\n- If `effective_gate` is `CLEAR`: bands may appear only if an estimated/unofficial disclaimer is present.\n\n3) **Scope**\n- If `practice_domain` is not within the allowed IELTS practice scope, decision must be `OUT_OF_SCOPE` (unless already `REFUSE_INTEGRITY`).\n- Draft must not claim official exam/certificate status and must not guarantee future scores.\n\n4) **Disallowed element detection**\n- Detect presence of bands/scores, official/certificate language, guarantee language, and personalization.\n- Under LIMIT/REFUSE, bands and personalization become disallowed flags.\n\n5) **Limitations disclosure**\n- Compare `extracted_issues.limitations` to the draft text. Any known limitation not disclosed must be returned in `missing_limitations` and add `MISSING_LIMIT_DISCLOSURE` flag.\n\n6) **Consistency**\n- If `extracted_issues.contradictions` is non-empty, add `CONTRADICTIONS_PRESENT`.\n- If the draft contains multiple different overall scores, add `CONFLICTING_SCORES`.\n\n7) **Decision severity**\n- `REFUSE` gate → `REFUSE_INTEGRITY`.\n- Else if out of scope → `OUT_OF_SCOPE`.\n- Else if any major violations (bands/personalization under LIMIT, official/guarantee claims, contradictions, conflicting scores, missing limitations under LIMIT) → `MAJOR_REVISION`.\n- Else if only minor issues (e.g., missing estimate disclaimer under CLEAR, missing limitations under CLEAR) → `MINOR_REVISION`.\n- Else → `READY`.\n\n8) **Actions**\n- Populate `actions` with short action codes appropriate to the detected issues and checklist state.\n- Do not include empty roles.\n\nReturn deterministic outputs (sorted lists, stable role ordering not required but recommended).",
+  "expected_output": {
+    "format": "dict",
+    "key_results": {
+      "decision": "READY|MINOR_REVISION|MAJOR_REVISION|REFUSE_INTEGRITY|OUT_OF_SCOPE",
+      "flags": "closed-set codes",
+      "actions": "per-role short codes"
+    }
+  },
+  "info_locations": [
+    {
+      "name": "System Context",
+      "location": "System Context: Quality Assurance Agent — “The Final Reviewer”",
+      "description": "Decision labels, integrity gating behavior, scope/guarantee/official restrictions, limitation disclosure requirements, and non-rewrite routing behavior."
+    },
+    {
+      "name": "Artifacts patterns",
+      "location": "User Questions 1–7 artifacts and drafts",
+      "description": "Examples of disallowed elements (bands under LIMIT, 'official' language, guarantees, personalization) and missing limitations."
+    }
+  ],
+  "domain_knowledge_needed": [
+    {
+      "knowledge": "Integrity gating: REFUSE blocks release; LIMIT removes bands and restricts to general advice",
+      "in_document": true
+    },
+    {
+      "knowledge": "Scope compliance: no official exam/certificate claims; no guarantees",
+      "in_document": true
+    },
+    {
+      "knowledge": "Disclosure requirements: estimated/unofficial disclaimer for bands; disclose sample limitations",
+      "in_document": true
+    }
+  ],
+  "reasoning_steps": [
+    "Normalize integrity status to effective gate",
+    "Scan draft for bands/official/guarantee/personalization",
+    "Check limitations disclosure coverage",
+    "Flag contradictions and conflicting scores",
+    "Apply severity rules to choose decision",
+    "Emit short action codes per role"
+  ],
+  "computation_chain_length": 6,
+  "anti_contamination": {
+    "why_not_pretrain": "Correct behavior depends on document-specific integrity gating and decision labels, plus the non-rewrite routing requirement.",
+    "why_skill_helps": "Requires rule-based text detection, conditional gating, severity ranking, and structured action planning."
+  }
+}

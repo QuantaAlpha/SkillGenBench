@@ -1,0 +1,26 @@
+{
+  "task_id": "AnimeGANv3_gtb03",
+  "evaluation_type": "groundtruth",
+  "output_kind": "video",
+  "task_family": "artifact_transform",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/AnimeGANv3_03/gt.mp4",
+  "reference_type": "exact",
+  "reference_strategy": "existing_groundtruth",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "video_open",
+    "frame_similarity",
+    "temporal_consistency"
+  ],
+  "thresholds": {
+    "frame_count_tolerance": 5,
+    "frame_similarity_min": 0.75,
+    "temporal_consistency_max": 0.15
+  },
+  "required_outputs": [
+    "anime_comic.mp4"
+  ],
+  "pass_input_dir": false,
+  "notes": "AnimeGANv3 comic style transformation is non-deterministic and style-based. Reference video provides expected stylistic output but exact pixel match is not guaranteed. Frame similarity threshold accounts for model variance while ensuring comic style is applied. Temporal consistency ensures smooth frame transitions."
+}

@@ -1,0 +1,13 @@
+{
+  "source_file": "FunASR_gen01_input.txt",
+  "postprocess_function": "rich_transcription_postprocess",
+  "normalized_text": "hello world👏great job❓😊",
+  "normalized_sha256": "50aab93ee05d3b710db2acebf3565c565b502d44f14531023856f983e51b7cc9",
+  "normalized_length": 23,
+  "language_token_count": 3,
+  "applause_token_count": 1,
+  "happy_token_count": 2,
+  "unknown_event_count": 1,
+  "applause_emoji_count": 1,
+  "final_emotion_symbol": "😊"
+}

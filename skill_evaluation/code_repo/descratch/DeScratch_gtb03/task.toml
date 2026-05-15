@@ -1,0 +1,42 @@
+[task]
+task_id = "DeScratch_gtb03"
+source = "code_repo"
+repo_name = "DeScratch"
+repo_slug = "descratch"
+collection_slug = "descratch"
+status = "enabled"
+status_reason = ""
+
+[runtime]
+docker_image = "heavy"
+needs_reference_repo = false
+reference_repo_name = ""
+
+[submission]
+kind = "script"
+target_file = ""
+
+[expected]
+output_file = "output.png"
+
+[context]
+input_dir = "context/input"
+docs_dir = "context/docs"
+groundtruth_dir = "context/groundtruth"
+
+[validation]
+tests_dir = "tests"
+runner = "tests/test.sh"
+expects_ctrf = true
+expects_reward = true
+
+[evaluation]
+type = "groundtruth"
+output_kind = "image"
+reference_mode = "directory"
+reference_relpath = "groundtruth/DeScratch_03/gt"
+
+[skill]
+scope = "task"
+default_method = "origin_good_skill"
+skill_supported = true

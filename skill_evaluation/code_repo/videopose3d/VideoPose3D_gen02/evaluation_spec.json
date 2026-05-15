@@ -1,0 +1,29 @@
+{
+  "task_id": "VideoPose3D_gen02",
+  "evaluation_type": "heuristic",
+  "output_kind": "json",
+  "task_family": "analysis",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "json_parse",
+    "json_schema",
+    "field_constraints"
+  ],
+  "thresholds": {
+    "exact_frame_count": 130,
+    "num_joints_per_frame": 17,
+    "min_coordinate_value": -10000,
+    "max_coordinate_value": 10000,
+    "first_frame_index": 0,
+    "last_frame_index": 129
+  },
+  "required_outputs": [
+    "causal_poses_3d.json"
+  ],
+  "pass_input_dir": false,
+  "notes": "Validates causal mode 3D pose estimation output with strict frame count and structure checks. Each frame must contain a frame index (0-129) and 3D coordinates for all 17 Human3.6M joints. Coordinate values must be numeric and within reasonable millimeter scale range. The exact frame count of 130 confirms causal inference mode was used correctly, as non-causal mode would produce different frame counts due to temporal receptive field handling."
+}

@@ -1,0 +1,6 @@
+[source]
+source = "domain_knowledge_doc"
+repo_name = "Rule_System_Application_Game_Mechanics_2"
+repo_slug = "rule-system-application-game-mechanics-2"
+collection_slug = "clbench_Rule_System_Application_Game_Mechanics_2"
+skill_scope = "task"

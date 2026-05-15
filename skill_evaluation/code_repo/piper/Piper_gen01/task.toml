@@ -1,0 +1,41 @@
+[task]
+task_id = "Piper_gen01"
+source = "code_repo"
+repo_name = "Piper"
+repo_slug = "piper"
+collection_slug = "piper"
+status = "enabled"
+status_reason = ""
+
+[runtime]
+docker_image = "heavy"
+needs_reference_repo = false
+reference_repo_name = ""
+
+[submission]
+kind = "script"
+target_file = ""
+
+[expected]
+output_file = "/workspace/out/quoted_sentence.wav"
+
+[context]
+input_dir = "context/input"
+docs_dir = "context/docs"
+
+[validation]
+tests_dir = "tests"
+runner = "tests/test.sh"
+expects_ctrf = true
+expects_reward = true
+
+[evaluation]
+type = "heuristic"
+output_kind = "audio"
+reference_mode = "none"
+reference_relpath = ""
+
+[skill]
+scope = "task"
+default_method = "origin_good_skill"
+skill_supported = true

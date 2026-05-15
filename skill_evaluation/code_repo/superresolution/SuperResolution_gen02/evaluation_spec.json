@@ -1,0 +1,27 @@
+{
+  "task_id": "SuperResolution_gen02",
+  "evaluation_type": "heuristic",
+  "output_kind": "image",
+  "task_family": "artifact_generation",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "image_open",
+    "image_dimensions",
+    "niqe"
+  ],
+  "thresholds": {
+    "width": 640,
+    "height": 480,
+    "channels": 1,
+    "niqe_max": 8.0
+  },
+  "required_outputs": [
+    "sr_gray.png"
+  ],
+  "pass_input_dir": false,
+  "notes": "Validates that the output is a valid grayscale PNG with exact dimensions 640×480 (4× upscale from 160×120). The image_dimensions metric enforces grayscale format (single-channel or RGB with R=G=B). NIQE provides no-reference quality assessment to ensure the super-resolution model produced enhanced detail rather than simple interpolation. The threshold niqe_max=8.0 ensures reasonable perceptual quality for super-resolved imagery."
+}

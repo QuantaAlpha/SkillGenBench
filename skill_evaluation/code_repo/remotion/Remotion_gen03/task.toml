@@ -1,0 +1,41 @@
+[task]
+task_id = "Remotion_gen03"
+source = "code_repo"
+repo_name = "Remotion"
+repo_slug = "remotion"
+collection_slug = "remotion"
+status = "enabled"
+status_reason = ""
+
+[runtime]
+docker_image = "light"
+needs_reference_repo = false
+reference_repo_name = ""
+
+[submission]
+kind = "script"
+target_file = ""
+
+[expected]
+output_file = "loudness_meter.wav"
+
+[context]
+input_dir = "context/input"
+docs_dir = "context/docs"
+
+[validation]
+tests_dir = "tests"
+runner = "tests/test.sh"
+expects_ctrf = true
+expects_reward = true
+
+[evaluation]
+type = "heuristic"
+output_kind = "audio"
+reference_mode = "single_file"
+reference_relpath = "groundtruth/input_audio/source.wav"
+
+[skill]
+scope = "task"
+default_method = "origin_good_skill"
+skill_supported = true

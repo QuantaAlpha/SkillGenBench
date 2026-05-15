@@ -1,0 +1,27 @@
+{
+  "task_id": "SuperResolution_gen04",
+  "evaluation_type": "heuristic",
+  "output_kind": "image",
+  "task_family": "comparison",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "image_open",
+    "image_dimensions",
+    "niqe"
+  ],
+  "thresholds": {
+    "width": 960,
+    "height": 720,
+    "channels": 3,
+    "niqe_max": 6.5
+  },
+  "required_outputs": [
+    "sr_noise_cancel.png"
+  ],
+  "pass_input_dir": false,
+  "notes": "Validates 4× super-resolution with artifact-cancelling model. Checks exact dimensions (960×720), RGB channels, and perceptual quality via NIQE. The NIQE threshold ensures the output exhibits characteristics of artifact-cancelled processing (reduced noise, smoother gradients) rather than pure PSNR upscaling. Lower NIQE scores indicate better perceptual quality with fewer compression artifacts."
+}

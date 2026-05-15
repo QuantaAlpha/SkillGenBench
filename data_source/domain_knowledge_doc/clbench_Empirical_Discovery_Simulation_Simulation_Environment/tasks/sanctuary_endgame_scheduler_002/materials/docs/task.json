@@ -1,0 +1,57 @@
+{
+  "task_id": "sanctuary_endgame_scheduler_002",
+  "type": "function",
+  "question": "Implement `solve(input_data)` that acts as an **End-of-Game Trigger & Extra-Turn Scheduler** for a turn-based tile game.\n\nINPUT: a dict with keys:\n- 'players': list of player ids (strings) in clockwise order.\n- 'turn_log': list of turn dicts in chronological order. Each turn dict has:\n  - 'player': player id (string)\n  - 'supported_objectives': int (how many conservation objectives this player has supported at end of this turn)\n  - 'zoo_full': bool (whether this player's zoo map is completely covered at end of this turn)\n  - 'pile_empty': bool (whether the face-down pile is empty at end of this turn)\n  - 'discard_count': int (number of tiles currently in discard pile at end of this turn)\n\nOUTPUT: a dict with keys:\n- 'end_trigger': dict with:\n  - 'turn_index': int (index in turn_log where the game end was triggered)\n  - 'player': player id who triggered the end\n  - 'conditions_met': list of ints (subset of {1,2,3} that were met at that end-of-turn check)\n- 'scheduled_turns_after_trigger': list of player ids in the exact order of turns that must still be played after the trigger turn (may be empty)\n- 'markers': dict mapping player id -> int end-of-game marker points awarded (0 if none)\n- 'pile_recycled': bool indicating whether the discard pile must be shuffled to form a new pile due to the pile being empty after an end was triggered\n\nRULES (from the document):\n- At the end of each turn, check whether at least one end condition is met; the first time this happens triggers the end.\n- End conditions are: (1) supported all objectives; (2) zoo map completely covered; (3) face-down pile empty.\n- If the trigger includes condition (1) and/or (2): the triggering player takes the higher-value end-of-game marker, and then every other player gets exactly one more turn (excluding the triggering player), in clockwise order starting with the next player.\n- If the trigger is condition (3) occurring before any trigger of (1) or (2): the game ends immediately after that turn (no extra turns).\n- If the pile is empty after the end has been triggered (i.e., on the trigger turn when (1)/(2) triggered and pile is empty), the discard pile is shuffled to form a new pile.\n- During the extra-turn phase after someone else triggered via (1)/(2), if a player meets condition (1) and/or (2) on their own final extra turn, they take the lower-value end-of-game marker.\n\nNotes:\n- Do not perform scoring; only schedule remaining turns and assign end-of-game markers.\n- If multiple conditions are met on the trigger turn, include all of them in 'conditions_met' but apply the correct scheduling/marker rules.\n- Assume turn_log is long enough to include all extra turns that were actually played; your job is to compute what should be scheduled and which markers should be awarded according to the rules.",
+  "expected_output": {
+    "format": "dict",
+    "key_results": {
+      "end_trigger": "dict",
+      "scheduled_turns_after_trigger": "list",
+      "markers": "dict",
+      "pile_recycled": "bool"
+    }
+  },
+  "info_locations": [
+    {
+      "name": "END OF THE GAME AND FINAL SCORING",
+      "location": "Rulebook p.8 section 'END OF THE GAME AND FINAL SCORING'",
+      "description": "Defines end conditions, extra-turn procedure, and 10/5-point marker assignment."
+    },
+    {
+      "name": "ADMINISTRATION: check whether the game ends",
+      "location": "Rulebook administration step 6",
+      "description": "Specifies end-of-turn check timing and interaction with pile/discard."
+    }
+  ],
+  "domain_knowledge_needed": [
+    {
+      "knowledge": "Turn scheduling after an end trigger and exclusion of triggering player",
+      "in_document": true
+    },
+    {
+      "knowledge": "Marker assignment differences between trigger turn and final extra turns",
+      "in_document": true
+    },
+    {
+      "knowledge": "Immediate termination vs extra-turn termination depending on which condition triggers first",
+      "in_document": true
+    },
+    {
+      "knowledge": "Deck/pile recycling when pile empty after triggering end via other conditions",
+      "in_document": true
+    }
+  ],
+  "reasoning_steps": [
+    "Scan turn_log to find the first end trigger turn and which conditions were met",
+    "Decide whether the game ends immediately or schedules one extra turn for each other player",
+    "Compute the exact order of scheduled extra turns from the clockwise player order",
+    "Assign the 10-point marker to the triggering player if trigger included condition 1/2",
+    "During scheduled extra turns, assign 5-point markers to any player who meets condition 1/2 on their final extra turn",
+    "Determine whether pile recycling is required on the trigger turn"
+  ],
+  "computation_chain_length": 6,
+  "anti_contamination": {
+    "why_not_pretrain": "Correct behavior depends on specific Sanctuary endgame rules: which conditions grant extra turns, marker values, and the special 5-point clause plus pile recycling timing.",
+    "why_skill_helps": "Requires careful stateful simulation over a turn log, handling precedence and edge cases when multiple conditions coincide."
+  }
+}

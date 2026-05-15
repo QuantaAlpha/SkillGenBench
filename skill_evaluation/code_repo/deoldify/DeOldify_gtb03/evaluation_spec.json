@@ -1,0 +1,26 @@
+{
+  "task_id": "DeOldify_gtb03",
+  "evaluation_type": "heuristic",
+  "output_kind": "video",
+  "task_family": "artifact_transform",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/input/DeOldify_gtb03_input.mp4",
+  "reference_type": "input_video",
+  "reference_strategy": "input_structural_match",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "video_open",
+    "temporal_consistency",
+    "colorfulness"
+  ],
+  "thresholds": {
+    "min_colorfulness": 15.0,
+    "max_temporal_inconsistency": 0.3,
+    "frame_count_tolerance": 0.02
+  },
+  "required_outputs": [
+    "deoldify_colorized.mp4"
+  ],
+  "pass_input_dir": false,
+  "notes": "Video colorization task. The output must be a valid video with the same frame count as input (within 2% tolerance). Colorfulness threshold ensures the video has been colorized (not still grayscale). Temporal consistency ensures smooth colorization without flickering artifacts. Reference video is the input file used for structural validation (frame count matching)."
+}

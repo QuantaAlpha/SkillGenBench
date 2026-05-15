@@ -1,0 +1,28 @@
+{
+  "task_id": "Piper_gen03",
+  "evaluation_type": "heuristic",
+  "output_kind": "audio",
+  "task_family": "artifact_generation",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "audio_open",
+    "sample_rate",
+    "duration_range"
+  ],
+  "thresholds": {
+    "sample_rate_min": 22050,
+    "sample_rate_max": 22050,
+    "duration_min": 25,
+    "duration_max": 70,
+    "rms_min": 0.01
+  },
+  "required_outputs": [
+    "deep_learning.wav"
+  ],
+  "pass_input_dir": false,
+  "notes": "Validates that Piper TTS generates a complete, valid WAV file with expected audio parameters. Checks for proper WAV format, correct sample rate (22050 Hz typical for Piper), duration consistent with full text synthesis (25-70 seconds for Wikipedia extract), and non-silent audio content throughout. The duration range accounts for natural speech rate variation while ensuring complete text was synthesized without truncation."
+}

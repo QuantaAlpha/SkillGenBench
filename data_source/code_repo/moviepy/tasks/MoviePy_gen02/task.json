@@ -1,0 +1,14 @@
+{
+  "task_id": "MoviePy_gen02",
+  "source": "code_repo",
+  "repo_name": "MoviePy",
+  "repo_slug": "moviepy",
+  "collection_slug": "moviepy",
+  "skill_scope": "task",
+  "available_modes": [
+    "good_skill"
+  ],
+  "submission_kind": "script",
+  "submission_target_file": "",
+  "expected_output_file": "watermarked.mp4",
+}

@@ -1,0 +1,42 @@
+{
+  "task_id": "reviews_csv_conformance_validator_007",
+  "type": "validation_tool",
+  "question": "Implement `solve(input_data)` that acts as a **Processed Reviews CSV Conformance Validator with Casing Enforcement**.\n\nINPUT: a dict with keys:\n- `csv_text`: string — the full processed reviews CSV content including header row.\n\nOUTPUT: a dict with keys:\n- `ok`: bool — whether the CSV conforms to the SOP.\n- `message`: string — if `ok` is true, a short success message; if `ok` is false, an SOP-compliant ERROR message.\n- `details`: dict — machine-readable diagnostics with keys:\n  - `row_count`: int\n  - `missing_columns`: list[str]\n  - `invalid_values`: list[dict] (each dict includes `row` (1-based data row index), `column`, `value`)\n\nRULES (from the SOP):\n- The CSV must be parseable and contain all required columns for processed reviews.\n- The classification columns must contain only the allowed lowercase values (no normalization; casing violations are errors).\n- The CSV must contain at least the minimum number of rows required for meaningful analysis.\n- If any rule fails, return the exact SOP ERROR template for processed reviews, with a single specific Issue string describing the first detected problem.\n- If multiple problems exist, precedence is: missing required column(s) first, then invalid classification value(s), then insufficient row count.\n- The Issue string must match SOP examples in style, including calling out lowercase requirements when casing is wrong.",
+  "expected_output": {
+    "format": "dict",
+    "key_results": {
+      "ok": "bool",
+      "message": "string",
+      "details": "dict"
+    }
+  },
+  "info_locations": [
+    {
+      "name": "Input Validation",
+      "location": "<input_validation> Validating Processed Reviews (CSV)",
+      "description": "Required columns, allowed lowercase values, minimum row count, and the exact ERROR template."
+    }
+  ],
+  "domain_knowledge_needed": [
+    {
+      "knowledge": "CSV schema validation and strict enum checking with casing enforcement",
+      "in_document": true
+    },
+    {
+      "knowledge": "SOP-mandated error message formatting and precedence rules",
+      "in_document": true
+    }
+  ],
+  "reasoning_steps": [
+    "Parse CSV safely and extract header + rows",
+    "Check required columns presence (blocker precedence)",
+    "Validate classification enums with strict lowercase constraints",
+    "Check minimum row count requirement",
+    "Emit SOP-compliant ERROR template with the first issue or a success message"
+  ],
+  "computation_chain_length": 5,
+  "anti_contamination": {
+    "why_not_pretrain": "The exact required columns, allowed lowercase values, minimum row count, and the mandated ERROR template wording are SOP-specific and must be reproduced exactly.",
+    "why_skill_helps": "Requires careful validation ordering, strict enum checking (including casing), and deterministic error reporting."
+  }
+}

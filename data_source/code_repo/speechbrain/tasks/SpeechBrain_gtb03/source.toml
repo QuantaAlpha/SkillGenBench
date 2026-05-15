@@ -1,0 +1,6 @@
+[source]
+source = "code_repo"
+repo_name = "SpeechBrain"
+repo_slug = "speechbrain"
+collection_slug = "speechbrain"
+skill_scope = "task"

@@ -1,0 +1,25 @@
+{
+  "task_id": "Eparse_gtb02",
+  "evaluation_type": "groundtruth",
+  "output_kind": "json",
+  "task_family": "extraction",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/Eparse_02/gt.txt",
+  "reference_type": "exact",
+  "reference_strategy": "existing_groundtruth",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "json_parse",
+    "json_exact_match"
+  ],
+  "thresholds": {
+    "json_parse": 1.0,
+    "json_exact_match": 1.0,
+    "json_schema": 1.0
+  },
+  "required_outputs": [
+    "eparse_cells.jsonl"
+  ],
+  "pass_input_dir": false,
+  "notes": "Task requires parsing Excel cells using Eparse and outputting JSONL with specific fields: row, column, value, type, c_header, r_header, excel_RC, sheet, and f_name. Ground truth file exists at groundtruth/Eparse_02/gt.txt. Each line in the JSONL output represents one cell. Schema validation ensures all required fields are present."
+}

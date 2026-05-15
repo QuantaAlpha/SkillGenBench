@@ -1,0 +1,27 @@
+{
+  "task_id": "DeScratch_gtb01",
+  "evaluation_type": "reference",
+  "output_kind": "image",
+  "task_family": "artifact_transform",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/DeScratch_gtb01/descratch_restored.jpeg",
+  "reference_type": "image",
+  "reference_strategy": "existing_groundtruth",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "image_open",
+    "ssim",
+    "psnr"
+  ],
+  "thresholds": {
+    "ssim_min": 0.85,
+    "psnr_min": 25.0,
+    "lpips_max": 0.15,
+    "niqe_max": 6.0
+  },
+  "required_outputs": [
+    "descratch_restored.jpeg"
+  ],
+  "pass_input_dir": false,
+  "notes": "Image restoration task (scratch removal). Reference image should represent expected descratch output. SSIM/PSNR/LPIPS measure similarity to reference. NIQE provides no-reference quality assessment. Thresholds allow for minor variations in restoration approach while ensuring perceptual quality."
+}

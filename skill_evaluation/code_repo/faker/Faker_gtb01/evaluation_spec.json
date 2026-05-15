@@ -1,0 +1,21 @@
+{
+  "task_id": "Faker_gtb01",
+  "evaluation_type": "reference",
+  "output_kind": "csv",
+  "task_family": "structured_generation",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/Faker_gtb01/fake_users.csv",
+  "reference_type": "exact",
+  "reference_strategy": "llm_exact_reference",
+  "reference_manifest_relpath": "groundtruth/Faker_gtb01/reference_manifest.json",
+  "metrics": [
+    "csv_parse",
+    "csv_exact_match"
+  ],
+  "thresholds": {},
+  "required_outputs": [
+    "fake_users.csv"
+  ],
+  "pass_input_dir": false,
+  "notes": "Exact reference synthesized for structured output."
+}

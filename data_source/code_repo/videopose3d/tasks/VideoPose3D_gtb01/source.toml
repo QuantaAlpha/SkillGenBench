@@ -1,0 +1,6 @@
+[source]
+source = "code_repo"
+repo_name = "VideoPose3D"
+repo_slug = "videopose3d"
+collection_slug = "videopose3d"
+skill_scope = "task"

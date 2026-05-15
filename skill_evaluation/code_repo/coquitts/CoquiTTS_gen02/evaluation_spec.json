@@ -1,0 +1,27 @@
+{
+  "task_id": "CoquiTTS_gen02",
+  "evaluation_type": "heuristic",
+  "output_kind": "audio",
+  "task_family": "artifact_generation",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "audio_open",
+    "sample_rate",
+    "duration_range"
+  ],
+  "thresholds": {
+    "sample_rate": 22050,
+    "duration_min": 8,
+    "duration_max": 25,
+    "rms_min": 0.01
+  },
+  "required_outputs": [
+    "announcement.wav"
+  ],
+  "pass_input_dir": false,
+  "notes": "Validates WAV format with exact 22050 Hz sample rate (indicating correct single-speaker English model), mono channel, 16-bit PCM encoding, duration between 8-25 seconds, and non-silent audio with RMS > 0.01. These constraints verify proper text normalization and synthesis without artifacts from special punctuation."
+}

@@ -1,0 +1,6 @@
+[source]
+source = "code_doc"
+repo_name = "scikitimage"
+repo_slug = "scikitimage"
+collection_slug = "scikitimage"
+skill_scope = "task"

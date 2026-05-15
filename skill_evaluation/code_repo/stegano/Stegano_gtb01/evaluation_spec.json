@@ -1,0 +1,26 @@
+{
+  "task_id": "Stegano_gtb01",
+  "evaluation_type": "groundtruth",
+  "output_kind": "image",
+  "task_family": "artifact_transform",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/Stegano_01/gt.png",
+  "reference_type": "exact",
+  "reference_strategy": "existing_groundtruth",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "image_open",
+    "ssim",
+    "psnr"
+  ],
+  "thresholds": {
+    "ssim": 0.95,
+    "psnr": 30.0,
+    "decoded_payload": "stegano"
+  },
+  "required_outputs": [
+    "stegano_watermarked.png"
+  ],
+  "pass_input_dir": false,
+  "notes": "Steganography task embedding text 'stegano' into image. Groundtruth comparison ensures pixel-level correctness. The decoded_payload_match metric verifies the embedded text can be extracted and matches 'stegano'. SSIM and PSNR thresholds ensure visual similarity to groundtruth while allowing minor encoding variations."
+}

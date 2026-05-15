@@ -1,0 +1,12 @@
+{
+  "task_id": "soundfile-task-010",
+  "source": "code_doc",
+  "repo_name": "soundfile",
+  "repo_slug": "soundfile",
+  "collection_slug": "soundfile",
+  "skill_scope": "task",
+  "skill_supported": true,
+  "submission_kind": "agent_output",
+  "submission_target_file": "agent_output.py",
+  "expected_output_file": "",
+}

@@ -1,0 +1,6 @@
+[source]
+source = "code_repo"
+repo_name = "PyPDF2"
+repo_slug = "pypdf2"
+collection_slug = "pypdf2"
+skill_scope = "task"

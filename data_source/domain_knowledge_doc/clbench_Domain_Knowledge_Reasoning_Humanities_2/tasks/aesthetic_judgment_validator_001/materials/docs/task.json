@@ -1,0 +1,66 @@
+{
+  "task_id": "aesthetic_judgment_validator_001",
+  "type": "classification_tool",
+  "question": "Implement `solve(input_data)` that acts as an **Aesthetic-Judgment Validator with Deduction Objection Flags**.\n\nINPUT: a dict with keys:\n- `cases`: list of dicts, each with:\n  - `case_id`: string — unique id.\n  - `report`: string — short narrative describing the subject’s response.\n  - `context`: optional dict with any of these keys (values are booleans unless noted):\n    - `desire_present`: whether desire/interest in possessing/using the object is present.\n    - `claims_universal_agreement`: whether the subject says others *ought* to agree.\n    - `concept_or_rule_invoked`: whether the subject appeals to concepts/rules/proofs/definitions.\n    - `purpose_or_end_invoked`: whether the subject appeals to a determinate end/purpose.\n    - `free_play_mentioned`: whether the subject mentions harmony/free play of imagination & understanding.\n    - `sensus_communis_mentioned`: whether the subject mentions “common sense”/shared sense.\n\nOUTPUT: a dict with key:\n- `results`: list of dicts, one per case, each with keys:\n  - `case_id`: string\n  - `judgment_type`: one of `TASTE_BEAUTIFUL`, `AGREEABLE`, `GOOD`, `COGNITIVE`, `MIXED_OR_CONFLICTED`\n  - `moments`: dict with keys `m1`,`m2`,`m3`,`m4` each in `PRESENT`,`ABSENT`,`INDET`\n  - `free_play`: `YES`,`NO`,`INDET`\n  - `universality`: `CLAIMED`,`NONE`\n  - `necessity`: `EXEMPLARY`,`NONE`,`OTHER`\n  - `proofability`: `NOT_PROVABLE`,`PROVABLE`,`INDET`\n  - `purposiveness`: `FORMAL_WITHOUT_END`,`WITH_DETERMINATE_END`,`NONE_OR_INDET`\n  - `deduction_entitlement`: `SUPPORTED`,`UNSUPPORTED`,`INDET`\n  - `objection_flag`: `EVERYTHING_IS_BEAUTIFUL_DILEMMA_RISK` or `NONE`\n\nRULES (from the document):\n- Use the four-moment criteria to decide whether the report fits a judgment of taste (beauty): disinterested pleasure; universal validity not based on concepts; purposiveness without a purpose (merely formal purposiveness); and exemplary/normative necessity grounded in common sense.\n- Distinguish from: (i) agreeable (interest/desire; no universal demand), (ii) good (concepts/rules and determinate ends/purposes), (iii) cognitive judgments (concept-governed perception).\n- Proofability follows: if universality is claimed but not based on concepts, it is not provable; if concept/rule/proof is invoked as basis, treat as provable.\n- Free play is YES only if the report indicates harmony/free play of imagination and understanding without governance by determinate concepts.\n- Deduction entitlement is SUPPORTED only when the case matches the Deduction rationale: free play as subjective condition of cognition in general, used to justify a demand for universal agreement.\n- Dilemma flag is raised only when the case’s justification effectively commits to the first horn: free play is treated as present in all cognition such that it would imply (counterintuitively) that everything is beautiful; otherwise NONE.\n\nAll document-specific constants/keywords used to detect cues must be hardcoded inside `solve()` (not in the input).",
+  "expected_output": {
+    "format": "dict",
+    "key_results": {
+      "results": "list"
+    }
+  },
+  "info_locations": [
+    {
+      "name": "Analytic of the Beautiful (Four Moments)",
+      "location": "§§1–5, §§6–9, §§10–17, §§18–22",
+      "description": "Criteria for disinterestedness, universality without concepts, purposiveness without purpose, and exemplary necessity/common sense."
+    },
+    {
+      "name": "Deduction of Taste",
+      "location": "§§31–39 (core at §38), prefigured at §9 and §21",
+      "description": "Free play as subjective condition of cognition; entitlement to demand agreement."
+    },
+    {
+      "name": "Everything-is-beautiful dilemma",
+      "location": "Discussion of the dilemma objection",
+      "description": "Two horns: if free play in all cognition then everything beautiful; if not, inference to universal demand fails."
+    }
+  ],
+  "domain_knowledge_needed": [
+    {
+      "knowledge": "Disinterested pleasure distinguishes taste from agreeable and good",
+      "in_document": true
+    },
+    {
+      "knowledge": "Universality claim in taste is not concept-based and thus not provable",
+      "in_document": true
+    },
+    {
+      "knowledge": "Purposiveness without a purpose vs determinate ends",
+      "in_document": true
+    },
+    {
+      "knowledge": "Exemplary necessity and sensus communis",
+      "in_document": true
+    },
+    {
+      "knowledge": "Deduction uses free play as subjective condition of cognition",
+      "in_document": true
+    },
+    {
+      "knowledge": "Dilemma trigger conditions for ‘everything is beautiful’ risk",
+      "in_document": true
+    }
+  ],
+  "reasoning_steps": [
+    "Extract cues from report and context with document-specific keyword rules",
+    "Assign four moments (m1–m4) using precedence between interest, concept/purpose, and normative-demand markers",
+    "Classify judgment_type from the moment pattern with priority logic",
+    "Derive free_play, universality, necessity, proofability, purposiveness",
+    "Apply Deduction entitlement test, then dilemma-risk diagnostic"
+  ],
+  "computation_chain_length": 6,
+  "anti_contamination": {
+    "why_not_pretrain": "Correct labels depend on the document’s specific interaction: universality-without-concepts implies non-proofability; Deduction entitlement depends on free play as subjective condition of cognition; dilemma flag depends on the two-horn structure.",
+    "why_skill_helps": "General NLP helps extract cues, but only the document rules determine precedence and the dilemma trigger."
+  }
+}

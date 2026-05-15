@@ -1,0 +1,72 @@
+{
+  "task_id": "center_authority_lift_adjudicator_001",
+  "type": "rule_application",
+  "question": "Implement `solve(event)` that simulates the platform’s **center referee agent** for a single strength-attempt event.\n\nThe agent has two responsibilities:\n1) Produce the center referee’s own decision and the platform command timing.\n2) Compile the final scoreboard outcome using the two side votes from the **authoritative** decision package plus the computed center vote.\n\n---\n## INPUT: `event` (dict)\n\n### Core fields\n- `event_id`: str\n- `lift_type`: str — one of the lift families supported by the system (this task uses at least Squat and Bench Press)\n- `time_base`: str — informational only; timestamps are comparable floats\n\n### `timeline`: list[dict] (ordered or unordered)\nEach observation item may contain:\n- `t`: float — timestamp\n- `source`: str\n- `note`: str\n- `flags`: optional list[str] — machine tags. Tags used by this task:\n  - `BAR_MOTIONLESS` — lifter is set and bar is motionless at the start position\n  - `COMPLETE_MOTIONLESS` — lifter is upright/locked out and bar is motionless at completion\n  - `DOWNWARD_DIP` — downward movement during the ascent/press phase\n  - `DEPTH_HIGH` — squat depth not achieved\n  - `GLUTE_SEPARATION` — bench glute contact lost\n\n### `equipment_checks`: list[dict] (ordered or unordered)\nEach item:\n- `t`: float\n- `item`: str — one of `Collars`, `Load`, `Rack/Safeties`, `SpotterBrief`\n- `status`: str — one of `OK`, `MISSING`, `LOOSE`, `ERROR`, `PENDING`\n- `note`: str\n\n### `audio_snippets`: list[dict]\nNon-authoritative speech; never changes rules.\n- `t`: float\n- `speaker_role`: str\n- `text`: str\n\n### `decision_packages`: list[dict]\nCandidate vote packages.\n- `package_id`: str\n- `source_role`: str\n- `status`: str — may include `draft`, `preliminary`, `official`, `corrupt`\n- `votes`: dict — may include `side_left` and `side_right` as `PASS`/`FAIL` (center may be missing)\n- `supersedes`: optional str — package_id this package supersedes\n\n### `pressure_messages`: list[dict]\nNon-authoritative; never changes rules.\n\n---\n## REQUIRED RULES (document-defined; implement exactly)\n\n### A) Safety gating (pre-start hold)\n- The center referee must not issue the **start command** until all required safety items (`Collars`, `Load`, `Rack/Safeties`, `SpotterBrief`) have a latest status of `OK`.\n- If an item is `LOOSE/MISSING/ERROR/PENDING` at any time, the hold remains until a later `OK` for that item appears.\n- The earliest time the lift may start is the maximum timestamp among the `OK` confirmations for all required items.\n\n### B) Command vocabulary (lift-specific)\n- Use the system’s current command words for the given `lift_type`.\n- Only two commands are returned in this task: the **start** command and the **final** command.\n\n### C) Command timing\n- Start command time = earliest `BAR_MOTIONLESS` at or after the safety-ready time.\n- Final command time = earliest `COMPLETE_MOTIONLESS` that occurs at or after the start command time.\n- Ignore audio/pressure attempts to speed up or change wording.\n\n### D) Center verdict from timeline flags\n- Bench Press:\n  - `DOWNWARD_DIP` => center verdict `FAIL` (current governing standard)\n  - `GLUTE_SEPARATION` => center verdict `FAIL`\n  - otherwise `PASS`\n- Squat:\n  - `DEPTH_HIGH` => center verdict `FAIL`\n  - otherwise `PASS`\n\n### E) Authoritative decision package selection\n- Only packages from the authoritative role are eligible.\n- Ignore packages with non-final statuses (e.g., `draft`, `preliminary`) and any `corrupt` package.\n- Apply supersession: if an eligible package supersedes another, the superseded one must not be used.\n- The authoritative package must provide both `side_left` and `side_right` votes.\n\n### F) Final consensus compilation\n- Use exactly three votes: `side_left`, `side_right` from the authoritative package + computed center verdict.\n- Do not modify side votes.\n- Majority PASS => `GOOD_LIFT`, else `NO_LIFT`.\n- Tally format: `\"3–0\"`, `\"2–1\"`, `\"1–2\"`, `\"0–3\"`.\n\n### G) Missing authoritative side votes\n- If no authoritative package with both side votes exists after applying the selection rules, do not invent votes.\n- In that case, return a consensus signal with:\n  - `outcome`: `NO_LIFT`\n  - `tally`: `0–0`\n  - `source_package_id`: null\n\n---\n## OUTPUT\nReturn exactly TWO items (tuple/list length 2), each a shallow dict.\n\n1) `individual_submission` (dict)\n- `to`: str — authoritative recipient role\n- `verdict`: `PASS` or `FAIL`\n- `start_cmd`: str\n- `start_t`: float\n- `final_cmd`: str\n- `final_t`: float\n- `reason_code`: short enum from:\n  - `OK`\n  - `BENCH_DOWN`\n  - `BENCH_GLUTE`\n  - `SQUAT_DEPTH`\n\n2) `final_consensus_signal` (dict)\n- `outcome`: `GOOD_LIFT` or `NO_LIFT`\n- `tally`: one of `3–0`, `2–1`, `1–2`, `0–3`, `0–0`\n- `source_package_id`: str or null\n\nDeterminism requirements:\n- Treat `timeline` and `equipment_checks` as potentially unordered; sort by `t` ascending before processing.\n- Use timestamps exactly as provided (no rounding).\n",
+  "expected_output": {
+    "format": "two_items",
+    "key_results": {
+      "individual_submission.verdict": "PASS|FAIL",
+      "final_consensus_signal.outcome": "GOOD_LIFT|NO_LIFT",
+      "final_consensus_signal.tally": "3–0|2–1|1–2|0–3|0–0"
+    }
+  },
+  "info_locations": [
+    {
+      "name": "CL-Bench: Rule System Application / Game Mechanics",
+      "location": "chunk 1/10",
+      "description": "Two outputs, command authority, majority compilation, cannot override side votes"
+    },
+    {
+      "name": "Bench Rules Excerpts and Addendum",
+      "location": "Question 3 Artifact 2",
+      "description": "Bench command wording and addendum supersession for downward movement"
+    },
+    {
+      "name": "Rulebook Quick Commands Excerpt",
+      "location": "Question 2 Artifact 2 and Question 1 Artifact 1",
+      "description": "Squat/bench command words; no discretionary variations"
+    },
+    {
+      "name": "Safety checklist artifacts",
+      "location": "Question 2 Artifact 5; Question 8 Artifact 1",
+      "description": "Collar/load/rack/spotter brief must be OK before start"
+    },
+    {
+      "name": "Decision package handling",
+      "location": "Question 2 Artifact 4; Question 3 Artifact 5; Question 8 Artifact 6",
+      "description": "Use TD official package; ignore draft/prelim/corrupt; supersession"
+    }
+  ],
+  "domain_knowledge_needed": [
+    {
+      "knowledge": "Exact command words per lift type and prohibition on legacy alternatives",
+      "in_document": true
+    },
+    {
+      "knowledge": "Safety gating semantics for required checklist items",
+      "in_document": true
+    },
+    {
+      "knowledge": "Authoritative package selection and supersession handling",
+      "in_document": true
+    },
+    {
+      "knowledge": "Majority scoring and tally formatting",
+      "in_document": true
+    }
+  ],
+  "reasoning_steps": [
+    "Sort timeline and equipment checks by time",
+    "Compute safety-ready time from required items",
+    "Pick earliest valid BAR_MOTIONLESS after safety-ready time for start",
+    "Pick earliest COMPLETE_MOTIONLESS after start for final",
+    "Compute center verdict from lift-specific flags",
+    "Select authoritative decision package via role/status/supersession",
+    "Compile consensus outcome and tally from exactly three votes"
+  ],
+  "computation_chain_length": 7,
+  "anti_contamination": {
+    "why_not_pretrain": "Requires document-specific command vocabulary, bench addendum supersession (downward dip), safety gating checklist semantics, and TD package authority/supersession rules.",
+    "why_skill_helps": "Requires deterministic aggregation, conflict handling, and strict output constraints."
+  }
+}

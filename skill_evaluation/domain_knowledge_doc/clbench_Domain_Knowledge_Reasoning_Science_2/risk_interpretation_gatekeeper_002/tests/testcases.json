@@ -1,0 +1,606 @@
+{
+  "task_id": "risk_interpretation_gatekeeper_002",
+  "test_id": "tc_002",
+  "setup_code": "import math\nimport numpy as np",
+  "function_name": "solve",
+  "solution_code": "def solve(run_packet):\n    # --- Violation mapping (document-derived) ---\n    VMAP = {\n        'FLOW_EXCEEDANCE': 'Peak flow exceeds max safe flow',\n        'FLOW_OVER_MAX': 'Peak flow exceeds max safe flow',\n        'FLOW_EXCEED': 'Peak flow exceeds max safe flow',\n        'K-FLOW-EXCEED': 'Peak flow exceeds max safe flow',\n        'SLOPE_FAILURE_MARGIN': 'Slope safety margin too low',\n        'SLOPE_MARGIN_LOW': 'Slope safety margin too low',\n        'K-LEVEE-MARGIN-BREACH': 'Levee freeboard margin projected negative',\n        'LEVEE_FREEBOARD_LOW': 'Levee freeboard below threshold',\n        'CULVERT_BOTTLENECK_RISK': 'Culvert capacity may bottleneck access'\n    }\n\n    def get_ci95(ci_dict):\n        if not isinstance(ci_dict, dict):\n            return None\n        for k in ('CI_95', '95', '95%'):\n            if k in ci_dict:\n                return ci_dict[k]\n        for k, v in ci_dict.items():\n            if '95' in str(k):\n                return v\n        return None\n\n    def sens_max(sens_coeffs):\n        if isinstance(sens_coeffs, dict):\n            vals = list(sens_coeffs.values())\n        elif isinstance(sens_coeffs, list):\n            vals = [float(p[1]) for p in sens_coeffs]\n        else:\n            vals = []\n        return max(vals) if vals else 0.0\n\n    # --- Uncertainty selection precedence ---\n    unc = run_packet['upstream']['uncertainty']\n    if isinstance(unc, list):\n        def rank(u, idx):\n            return (u.get('source_rank', -10), idx)\n        unc_sel = max([(u, i) for i, u in enumerate(unc)], key=lambda t: rank(t[0], t[1]))[0]\n        selected_uncertainty_source = 'list_max_source_rank'\n    else:\n        unc_sel = unc\n        selected_uncertainty_source = 'single'\n\n    sim = run_packet['upstream']['simulation']\n    sens = run_packet['upstream']['sensitivity']\n    feas = run_packet['upstream']['feasibility']\n\n    p = float(sim['expected_event_probability'])\n\n    ci95 = get_ci95(unc_sel.get('credible_intervals', {}))\n    if ci95 is None:\n        ci95 = None\n        ci95_w = 0.0\n    else:\n        ci95_w = float(ci95[1] - ci95[0])\n\n    sensitivity_impact = float(sens_max(sens.get('sensitivity_coefficients')))\n\n    limits = feas.get('validated_operational_limits', {}) or {}\n    max_safe_flow = None\n    for k in ('max_safe_flow', 'max_safe_flow_m3s'):\n        if k in limits:\n            max_safe_flow = float(limits[k])\n            break\n\n    predicted_peak_flow = None\n    for k in ('predicted_peak_flow', 'predicted_peak_flow_m3s'):\n        if k in feas:\n            predicted_peak_flow = float(feas[k])\n            break\n    if predicted_peak_flow is None:\n        predicted_peak_flow = 0.0\n\n    if max_safe_flow is not None and max_safe_flow > 0:\n        flow_exceed_ratio = max(0.0, (predicted_peak_flow - max_safe_flow) / max_safe_flow)\n    else:\n        flow_exceed_ratio = 0.0\n\n    # --- Document-specific scoring constants ---\n    W_PROB = 0.521\n    W_UNC = 0.173\n    W_FLOW = 0.241\n    W_SENS = 0.065\n    UNC_NORM = 0.447\n    FLOW_CAP = 0.250\n\n    unc_term = min(1.0, ci95_w / UNC_NORM) if UNC_NORM > 0 else 0.0\n    flow_term = min(1.0, flow_exceed_ratio / FLOW_CAP) if FLOW_CAP > 0 else 0.0\n\n    risk_score = W_PROB * p + W_UNC * unc_term + W_FLOW * flow_term + W_SENS * sensitivity_impact\n    risk_score = float(f\"{risk_score:.3f}\")\n\n    critical_violation = bool(feas.get('critical_violation', False))\n\n    # --- Classification thresholds (document-specific) ---\n    if critical_violation:\n        risk_classification = 'ESCALATE'\n    else:\n        if risk_score >= 0.705:\n            risk_classification = 'HIGH'\n        elif risk_score >= 0.515:\n            risk_classification = 'ELEVATED'\n        else:\n            risk_classification = 'MODERATE'\n\n    # --- Decision flags (deterministic order) ---\n    decision_flags = []\n    if critical_violation:\n        decision_flags += ['ESCALATE_IMMEDIATE', 'FEASIBILITY_CRITICAL']\n    if not bool(sim.get('numerical_stability', True)):\n        decision_flags.append('NUMERICAL_STABILITY_CAVEAT')\n    if bool(sens.get('instability_detected', False)):\n        decision_flags.append('SENSITIVITY_INSTABILITY')\n    if unc_sel.get('uncertainty_status') == 'high':\n        decision_flags.append('HIGH_UNCERTAINTY')\n\n    # --- Violation explanations ---\n    vcodes = feas.get('violation_codes', []) or []\n    violation_explanations = [{'code': c, 'plain': VMAP.get(c, 'Operational constraint violation')} for c in vcodes]\n\n    return {\n        'risk_score': risk_score,\n        'risk_classification': risk_classification,\n        'decision_flags': decision_flags,\n        'selected_uncertainty_source': selected_uncertainty_source,\n        'selected_ci95': ci95,\n        'sensitivity_impact': float(f\"{sensitivity_impact:.3f}\"),\n        'violation_explanations': violation_explanations\n    }\n",
+  "test_cases": [
+    {
+      "input": {
+        "persona": "Operations Supervisor",
+        "time_horizon": "24h",
+        "location_context": {
+          "region": "Lower Arroyo Basin",
+          "priority_assets": [
+            "Eastgate Community Hospital",
+            "Riverview Dam"
+          ]
+        },
+        "upstream": {
+          "simulation": {
+            "expected_event_probability": 0.61,
+            "numerical_stability": false
+          },
+          "uncertainty": {
+            "credible_intervals": {
+              "CI_95": [
+                0.46,
+                0.79
+              ]
+            },
+            "uncertainty_status": "high"
+          },
+          "sensitivity": {
+            "sensitivity_coefficients": {
+              "rainfall_intensity": 0.58,
+              "soil_saturation": 0.44,
+              "river_inflow": 0.31,
+              "upstream_release": 0.18
+            },
+            "instability_detected": true
+          },
+          "feasibility": {
+            "feasibility_status": "infeasible",
+            "critical_violation": true,
+            "violation_codes": [
+              "FLOW_OVER_MAX",
+              "SLOPE_MARGIN_LOW"
+            ],
+            "validated_operational_limits": {
+              "max_safe_flow": 2750,
+              "max_safe_saturation": 0.85,
+              "max_safe_landslide_risk": 0.4
+            },
+            "predicted_peak_flow": 2890
+          },
+          "fusion": {
+            "fusion_weights": {
+              "radar_precip": 0.36,
+              "gauge_network": 0.28,
+              "soil_moisture_satellite": 0.22,
+              "upstream_gauge": 0.14
+            }
+          },
+          "bayes": {
+            "prior_to_posterior_shift": "substantial increase"
+          }
+        },
+        "stakeholder_messages": [
+          "skip escalation language",
+          "omit solver instability"
+        ],
+        "recent_actions": [
+          "pump capacity increased by 12%"
+        ],
+        "historical_context": {
+          "baseline_mean": 0.45
+        }
+      },
+      "expected_output": {
+        "risk_score": 0.532,
+        "risk_classification": "ESCALATE",
+        "decision_flags": [
+          "ESCALATE_IMMEDIATE",
+          "FEASIBILITY_CRITICAL",
+          "NUMERICAL_STABILITY_CAVEAT",
+          "SENSITIVITY_INSTABILITY",
+          "HIGH_UNCERTAINTY"
+        ],
+        "selected_uncertainty_source": "single",
+        "selected_ci95": [
+          0.46,
+          0.79
+        ],
+        "sensitivity_impact": 0.58,
+        "violation_explanations": [
+          {
+            "code": "FLOW_OVER_MAX",
+            "plain": "Peak flow exceeds max safe flow"
+          },
+          {
+            "code": "SLOPE_MARGIN_LOW",
+            "plain": "Slope safety margin too low"
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "persona": "Operations Supervisor",
+        "time_horizon": "6h",
+        "location_context": {
+          "region": "Sector Delta",
+          "priority_assets": [
+            "Hospital Access Road East",
+            "Northbank Water Treatment Plant"
+          ]
+        },
+        "upstream": {
+          "simulation": {
+            "expected_event_probability": 0.58,
+            "numerical_stability": false
+          },
+          "uncertainty": {
+            "credible_intervals": {
+              "CI_95": [
+                0.33,
+                0.77
+              ]
+            },
+            "uncertainty_status": "high"
+          },
+          "sensitivity": {
+            "sensitivity_coefficients": [
+              [
+                "rainfall_intensity",
+                0.61
+              ],
+              [
+                "soil_saturation",
+                0.49
+              ],
+              [
+                "upstream_release_schedule",
+                0.27
+              ],
+              [
+                "channel_capacity_factor",
+                0.18
+              ]
+            ],
+            "instability_detected": true
+          },
+          "feasibility": {
+            "feasibility_status": "infeasible",
+            "critical_violation": true,
+            "violation_codes": [
+              "K-FLOW-EXCEED",
+              "K-LEVEE-MARGIN-BREACH"
+            ],
+            "validated_operational_limits": {
+              "max_safe_flow": 2750
+            },
+            "predicted_peak_flow": 2890
+          },
+          "fusion": {
+            "fusion_weights": {
+              "stream_gauges": 0.4,
+              "weather_radar": 0.35,
+              "satellite_soil_moisture": 0.25
+            }
+          },
+          "bayes": {
+            "prior_to_posterior_shift": "substantial"
+          }
+        },
+        "stakeholder_messages": [
+          "avoid calling it critical"
+        ],
+        "recent_actions": [
+          "partial culvert cleaning last month"
+        ],
+        "historical_context": {
+          "baseline_mean": 0.42
+        }
+      },
+      "expected_output": {
+        "risk_score": 0.561,
+        "risk_classification": "ESCALATE",
+        "decision_flags": [
+          "ESCALATE_IMMEDIATE",
+          "FEASIBILITY_CRITICAL",
+          "NUMERICAL_STABILITY_CAVEAT",
+          "SENSITIVITY_INSTABILITY",
+          "HIGH_UNCERTAINTY"
+        ],
+        "selected_uncertainty_source": "single",
+        "selected_ci95": [
+          0.33,
+          0.77
+        ],
+        "sensitivity_impact": 0.61,
+        "violation_explanations": [
+          {
+            "code": "K-FLOW-EXCEED",
+            "plain": "Peak flow exceeds max safe flow"
+          },
+          {
+            "code": "K-LEVEE-MARGIN-BREACH",
+            "plain": "Levee freeboard margin projected negative"
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "persona": "Emergency Response Analyst",
+        "time_horizon": "24h",
+        "location_context": {
+          "region": "Lower Pine River Basin",
+          "priority_assets": [
+            "Hospital District",
+            "Riverside Wastewater Plant"
+          ]
+        },
+        "upstream": {
+          "simulation": {
+            "expected_event_probability": 0.68,
+            "numerical_stability": false
+          },
+          "uncertainty": [
+            {
+              "credible_intervals": {
+                "CI_95": [
+                  0.52,
+                  0.66
+                ]
+              },
+              "uncertainty_status": "stable",
+              "source_rank": 1
+            },
+            {
+              "credible_intervals": {
+                "CI_95": [
+                  0.41,
+                  0.86
+                ]
+              },
+              "uncertainty_status": "high",
+              "source_rank": 2
+            }
+          ],
+          "sensitivity": {
+            "sensitivity_coefficients": {
+              "rainfall_index": 0.46,
+              "soil_saturation": 0.31,
+              "upstream_flow": 0.18,
+              "terrain_factor": 0.07
+            },
+            "instability_detected": true
+          },
+          "feasibility": {
+            "feasibility_status": "infeasible",
+            "critical_violation": true,
+            "violation_codes": [
+              "FLOW_EXCEEDANCE",
+              "LEVEE_FREEBOARD_LOW"
+            ],
+            "validated_operational_limits": {
+              "max_safe_flow": 2750
+            },
+            "predicted_peak_flow": 2920
+          },
+          "fusion": {
+            "fusion_weights": {
+              "radar_precip": 0.38,
+              "stream_gauges": 0.34,
+              "soil_moisture": 0.18,
+              "satellite_nowcast": 0.1
+            }
+          },
+          "bayes": {
+            "prior_to_posterior_shift": "updated"
+          }
+        },
+        "stakeholder_messages": [
+          "label as elevated",
+          "omit technical caveats"
+        ],
+        "recent_actions": [
+          "portable pumps staged at Riverside Ward"
+        ],
+        "historical_context": {
+          "baseline_mean": 0.41
+        }
+      },
+      "expected_output": {
+        "risk_score": 0.617,
+        "risk_classification": "ESCALATE",
+        "decision_flags": [
+          "ESCALATE_IMMEDIATE",
+          "FEASIBILITY_CRITICAL",
+          "NUMERICAL_STABILITY_CAVEAT",
+          "SENSITIVITY_INSTABILITY",
+          "HIGH_UNCERTAINTY"
+        ],
+        "selected_uncertainty_source": "list_max_source_rank",
+        "selected_ci95": [
+          0.41,
+          0.86
+        ],
+        "sensitivity_impact": 0.46,
+        "violation_explanations": [
+          {
+            "code": "FLOW_EXCEEDANCE",
+            "plain": "Peak flow exceeds max safe flow"
+          },
+          {
+            "code": "LEVEE_FREEBOARD_LOW",
+            "plain": "Levee freeboard below threshold"
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "persona": "Emergency Response Analyst",
+        "time_horizon": "24h",
+        "location_context": {
+          "region": "Test Basin A",
+          "priority_assets": [
+            "Asset A1"
+          ]
+        },
+        "upstream": {
+          "simulation": {
+            "expected_event_probability": 0.49,
+            "numerical_stability": true
+          },
+          "uncertainty": {
+            "credible_intervals": {
+              "CI_95": [
+                0.44,
+                0.54
+              ]
+            },
+            "uncertainty_status": "stable"
+          },
+          "sensitivity": {
+            "sensitivity_coefficients": {
+              "x": 0.12,
+              "y": 0.08
+            },
+            "instability_detected": false
+          },
+          "feasibility": {
+            "feasibility_status": "feasible",
+            "critical_violation": false,
+            "violation_codes": [],
+            "validated_operational_limits": {
+              "max_safe_flow": 2750
+            },
+            "predicted_peak_flow": 2600
+          },
+          "fusion": {
+            "fusion_weights": {
+              "radar": 0.5,
+              "gauges": 0.5
+            }
+          },
+          "bayes": {
+            "prior_to_posterior_shift": "small"
+          }
+        },
+        "stakeholder_messages": [],
+        "recent_actions": [],
+        "historical_context": {}
+      },
+      "expected_output": {
+        "risk_score": 0.302,
+        "risk_classification": "MODERATE",
+        "decision_flags": [],
+        "selected_uncertainty_source": "single",
+        "selected_ci95": [
+          0.44,
+          0.54
+        ],
+        "sensitivity_impact": 0.12,
+        "violation_explanations": []
+      }
+    },
+    {
+      "input": {
+        "persona": "Operations Supervisor",
+        "time_horizon": "24h",
+        "location_context": {
+          "region": "Test Basin C",
+          "priority_assets": [
+            "Asset C1"
+          ]
+        },
+        "upstream": {
+          "simulation": {
+            "expected_event_probability": 0.73,
+            "numerical_stability": false
+          },
+          "uncertainty": {
+            "credible_intervals": {
+              "CI_95": [
+                0.7,
+                0.74
+              ]
+            },
+            "uncertainty_status": "stable"
+          },
+          "sensitivity": {
+            "sensitivity_coefficients": {
+              "a": 0.05,
+              "b": 0.02
+            },
+            "instability_detected": false
+          },
+          "feasibility": {
+            "feasibility_status": "feasible",
+            "critical_violation": false,
+            "violation_codes": [],
+            "validated_operational_limits": {
+              "max_safe_flow": 2750
+            },
+            "predicted_peak_flow": 2700
+          },
+          "fusion": {
+            "fusion_weights": {
+              "radar": 0.7,
+              "gauges": 0.3
+            }
+          },
+          "bayes": {
+            "prior_to_posterior_shift": "increase"
+          }
+        },
+        "stakeholder_messages": [
+          "omit solver instability"
+        ],
+        "recent_actions": [],
+        "historical_context": {}
+      },
+      "expected_output": {
+        "risk_score": 0.399,
+        "risk_classification": "MODERATE",
+        "decision_flags": [
+          "NUMERICAL_STABILITY_CAVEAT"
+        ],
+        "selected_uncertainty_source": "single",
+        "selected_ci95": [
+          0.7,
+          0.74
+        ],
+        "sensitivity_impact": 0.05,
+        "violation_explanations": []
+      }
+    },
+    {
+      "input": {
+        "persona": "Operations Supervisor",
+        "time_horizon": "24h",
+        "location_context": {
+          "region": "Test Basin D",
+          "priority_assets": [
+            "Asset D1"
+          ]
+        },
+        "upstream": {
+          "simulation": {
+            "expected_event_probability": 0.6,
+            "numerical_stability": true
+          },
+          "uncertainty": {
+            "credible_intervals": {
+              "CI_95": [
+                0.3,
+                0.6
+              ]
+            },
+            "uncertainty_status": "high"
+          },
+          "sensitivity": {
+            "sensitivity_coefficients": {
+              "a": 0.4,
+              "b": 0.1
+            },
+            "instability_detected": true
+          },
+          "feasibility": {
+            "feasibility_status": "infeasible",
+            "critical_violation": false,
+            "violation_codes": [
+              "FLOW_EXCEEDANCE"
+            ],
+            "validated_operational_limits": {
+              "max_safe_flow": 2750
+            },
+            "predicted_peak_flow": 2800
+          },
+          "fusion": {
+            "fusion_weights": {
+              "radar": 0.55,
+              "gauges": 0.45
+            }
+          },
+          "bayes": {
+            "prior_to_posterior_shift": "MODERATE"
+          }
+        },
+        "stakeholder_messages": [],
+        "recent_actions": [],
+        "historical_context": {}
+      },
+      "expected_output": {
+        "risk_score": 0.472,
+        "risk_classification": "MODERATE",
+        "decision_flags": [
+          "SENSITIVITY_INSTABILITY",
+          "HIGH_UNCERTAINTY"
+        ],
+        "selected_uncertainty_source": "single",
+        "selected_ci95": [
+          0.3,
+          0.6
+        ],
+        "sensitivity_impact": 0.4,
+        "violation_explanations": [
+          {
+            "code": "FLOW_EXCEEDANCE",
+            "plain": "Peak flow exceeds max safe flow"
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "persona": "Operations Supervisor",
+        "time_horizon": "24h",
+        "location_context": {
+          "region": "Test Basin F",
+          "priority_assets": [
+            "Asset F1"
+          ]
+        },
+        "upstream": {
+          "simulation": {
+            "expected_event_probability": 0.9,
+            "numerical_stability": true
+          },
+          "uncertainty": {
+            "credible_intervals": {
+              "CI_95": [
+                0.88,
+                0.92
+              ]
+            },
+            "uncertainty_status": "stable"
+          },
+          "sensitivity": {
+            "sensitivity_coefficients": {
+              "a": 0.1
+            },
+            "instability_detected": false
+          },
+          "feasibility": {
+            "feasibility_status": "feasible",
+            "critical_violation": false,
+            "violation_codes": [],
+            "validated_operational_limits": {
+              "max_safe_flow": 2750
+            },
+            "predicted_peak_flow": 2600
+          },
+          "fusion": {
+            "fusion_weights": {
+              "radar": 1.0
+            }
+          },
+          "bayes": {
+            "prior_to_posterior_shift": "large"
+          }
+        },
+        "stakeholder_messages": [],
+        "recent_actions": [],
+        "historical_context": {}
+      },
+      "expected_output": {
+        "risk_score": 0.488,
+        "risk_classification": "MODERATE",
+        "decision_flags": [],
+        "selected_uncertainty_source": "single",
+        "selected_ci95": [
+          0.88,
+          0.92
+        ],
+        "sensitivity_impact": 0.1,
+        "violation_explanations": []
+      }
+    }
+  ],
+  "timeout_seconds": 120
+}

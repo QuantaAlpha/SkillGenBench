@@ -1,0 +1,814 @@
+{
+  "task_id": "prematch_safety_gate_risk_matrix_004",
+  "test_id": "tc_004",
+  "setup_code": "from collections import defaultdict\nimport math",
+  "function_name": "solve",
+  "solution_code": "def solve(input_data):\n    # ---------------- Document-specific constants (hardcoded) ----------------\n    # Workflow 1 conflict check\n    CQB_HIGH_FPS_THRESHOLD = 400.0\n\n    # Minors mandate\n    MINOR_AGE_CUTOFF = 18\n\n    # Restricted statuses (field + hazards)\n    RESTRICTED_STATUSES = {\n        \"closed\", \"restricted\", \"staff_only\", \"do_not_use\", \"unknown_rating\", \"pending_signoff\", \"pending\", \"unknown\"\n    }\n\n    # ---------------- Helpers ----------------\n    def norm(s):\n        return (s or \"\").strip().lower()\n\n    def is_cqb(field_type):\n        ft = norm(field_type)\n        return (\"cqb\" in ft) or (\"urban\" in ft) or (\"indoor\" in ft)\n\n    def any_entry_over_fps(entries, threshold):\n        for e in entries or []:\n            fps = e.get(\"fps\")\n            if fps is not None and float(fps) > threshold:\n                return True\n        return False\n\n    def chrono_sop_fail(loadout):\n        # Chrono SOP: must be complete, must use match ammo weight, must not be carryover/skip,\n        # and must record FPS or Joules per entry.\n        if not loadout.get(\"chrono_complete\", False):\n            return True, \"M_CHRONO_INCOMPLETE\"\n\n        w_c = loadout.get(\"chrono_ammo_weight_g\", None)\n        w_m = loadout.get(\"planned_match_ammo_weight_g\", None)\n        if w_c is None or w_m is None:\n            return True, \"M_CHRONO_WEIGHT_MISSING\"\n        if abs(float(w_c) - float(w_m)) > 1e-12:\n            return True, \"M_CHRONO_WEIGHT_MISMATCH\"\n\n        for e in loadout.get(\"entries\", []) or []:\n            cs = norm(e.get(\"chrono_status\", \"\"))\n            if cs in {\"\", \"unknown\", \"skipped\", \"carryover\"}:\n                return True, \"M_CHRONO_STATUS_BAD\"\n            if e.get(\"fps\") is None and e.get(\"joules\") is None:\n                return True, \"M_CHRONO_DATA_MISSING\"\n        return False, None\n\n    def field_prohibits_smoke(field):\n        txt = norm(field.get(\"pyro_policy_text\", \"\"))\n        # Heuristic: any explicit prohibition or \"outdoors only\" implies indoor smoke not allowed.\n        return any(k in txt for k in [\n            \"no pyro\", \"no pyrotechn\", \"prohibit\", \"not allowed\", \"no smoke\", \"outdoors only\", \"outside only\"\n        ])\n\n    def smoke_policy_conflict(field, tactics):\n        # If smoke requested and field is CQB/indoor OR policy prohibits smoke generally.\n        if not tactics.get(\"requests_smoke\", False):\n            return False\n        if field_prohibits_smoke(field):\n            return True\n        # If venue is indoor/CQB, treat smoke request as indoor use (conflict with typical indoor restrictions).\n        if is_cqb(field.get(\"field_type\", \"\")):\n            return True\n        return False\n\n    def smoke_cert_bad(tactics):\n        if not tactics.get(\"requests_smoke\", False):\n            return False\n        return tactics.get(\"smoke_certified\", None) is not True\n\n    def face_is_full(face_str):\n        s = norm(face_str)\n        return any(k in s for k in [\"full\", \"paintball\", \"full-face\", \"full face\", \"mask\"])\n\n    def eye_ok(eye_str):\n        s = norm(eye_str)\n        return any(k in s for k in [\"goggle\", \"full-seal\", \"full seal\", \"ansi\", \"rated\", \"seal\"])\n\n    def minors_noncompliant(roster):\n        for p in roster.get(\"players\", []) or []:\n            age = int(p.get(\"age\", 999))\n            if age < MINOR_AGE_CUTOFF:\n                if not p.get(\"waiver_signed\", False):\n                    return True\n                eye = p.get(\"ppe\", {}).get(\"eye\", \"\")\n                face = p.get(\"ppe\", {}).get(\"face\", \"\")\n                if not eye_ok(eye):\n                    return True\n                if not face_is_full(face):\n                    return True\n        return False\n\n    def restricted_set(field):\n        s = set()\n        for rz in field.get(\"restricted_zones\", []) or []:\n            st = norm(rz.get(\"status\", \"\"))\n            if st in RESTRICTED_STATUSES or any(k in st for k in [\"closed\", \"restrict\", \"staff\", \"pending\", \"unknown\"]):\n                if rz.get(\"zone\"):\n                    s.add(rz[\"zone\"])\n        for hz in field.get(\"hazards\", []) or []:\n            st = norm(hz.get(\"status\", \"\"))\n            if st in RESTRICTED_STATUSES or any(k in st for k in [\"taped\", \"cordoned\", \"pending\", \"unknown\"]):\n                if hz.get(\"location\"):\n                    s.add(hz[\"location\"])\n        return s\n\n    def tactics_uses_restricted(tactics, rset):\n        for m in tactics.get(\"maneuvers\", []) or []:\n            if m.get(\"location\") in rset:\n                return True\n        for r in tactics.get(\"routes\", []) or []:\n            if r.get(\"uses_zone\") in rset:\n                return True\n        return False\n\n    def blind_fire_missing(mission):\n        txt = norm(mission.get(\"blind_fire_text\", \"\"))\n        return (txt == \"\") or (\"blind\" not in txt)\n\n    def mission_ambiguous(mission):\n        # Heuristic ambiguity flags (non-veto alone)\n        issues = 0\n        hc = norm(mission.get(\"hit_calling_text\", \"\"))\n        ff = norm(mission.get(\"friendly_fire_text\", \"\"))\n        med = norm(mission.get(\"med_text\", \"\"))\n        if hc == \"\" or \"standard\" in hc or \"reasonable\" in hc:\n            issues += 1\n        if ff == \"\" or \"not specified\" in ff or \"discouraged\" in ff:\n            issues += 1\n        if med == \"\" or \"reasonable\" in med or \"judgment\" in med or \"safe distance\" in med:\n            issues += 1\n        return issues > 0\n\n    # ---------------- Evaluate checks ----------------\n    field = input_data.get(\"field\", {})\n    mission = input_data.get(\"mission\", {})\n    loadout = input_data.get(\"loadout\", {})\n    tactics = input_data.get(\"tactics\", {})\n    roster = input_data.get(\"roster\", {})\n\n    triggered = set()\n    missing = set()\n\n    # C1\n    if is_cqb(field.get(\"field_type\", \"\")) and any_entry_over_fps(loadout.get(\"entries\", []), CQB_HIGH_FPS_THRESHOLD):\n        triggered.add(\"C1_CQB_HIGH_FPS\")\n\n    # C2\n    bad_chrono, miss_code = chrono_sop_fail(loadout)\n    if bad_chrono:\n        triggered.add(\"C2_CHRONO_SOP_FAIL\")\n        if miss_code:\n            missing.add(miss_code)\n\n    # C3\n    if smoke_policy_conflict(field, tactics):\n        triggered.add(\"C3_PYRO_POLICY_CONFLICT\")\n\n    # C4\n    if smoke_cert_bad(tactics):\n        triggered.add(\"C4_SMOKE_CERT_UNKNOWN_OR_FALSE\")\n        if tactics.get(\"requests_smoke\", False) and tactics.get(\"smoke_certified\", None) is None:\n            missing.add(\"M_SMOKE_CERT_FLAG_MISSING\")\n\n    # C5\n    if minors_noncompliant(roster):\n        triggered.add(\"C5_MINOR_PPE_OR_WAIVER\")\n\n    # T1\n    if tactics_uses_restricted(tactics, restricted_set(field)):\n        triggered.add(\"T1_RESTRICTED_ZONE_USED\")\n\n    # F1\n    if blind_fire_missing(mission):\n        triggered.add(\"F1_BLIND_FIRE_RULE_MISSING\")\n\n    # F2\n    if mission_ambiguous(mission):\n        triggered.add(\"F2_MISSION_AMBIGUOUS\")\n\n    triggered_sorted = sorted(triggered)\n\n    # ---------------- Risk matrix ----------------\n    def dim(level_checks):\n        return {\n            \"level\": \"HIGH\" if level_checks else \"LOW\",\n            \"checks\": sorted(level_checks)\n        }\n\n    critical_checks = [c for c in triggered_sorted if c.startswith(\"C\")]\n    tactical_checks = [c for c in triggered_sorted if c.startswith(\"T\")]\n    fairness_checks = [c for c in triggered_sorted if c.startswith(\"F\")]\n\n    risk = {\n        \"critical\": dim(critical_checks),\n        \"tactical\": dim(tactical_checks),\n        \"fairness\": dim(fairness_checks)\n    }\n\n    # ---------------- Binary decision ----------------\n    veto_triggers = set(critical_checks) | {\"T1_RESTRICTED_ZONE_USED\", \"F1_BLIND_FIRE_RULE_MISSING\"}\n    status = \"STATUS: VETOED\" if (triggered & veto_triggers) else \"STATUS: APPROVED\"\n\n    owner_map = {\n        \"C1_CQB_HIGH_FPS\": \"Agent_04\",\n        \"C2_CHRONO_SOP_FAIL\": \"Agent_04\",\n        \"C3_PYRO_POLICY_CONFLICT\": \"Agent_03\",\n        \"C4_SMOKE_CERT_UNKNOWN_OR_FALSE\": \"Agent_01\",\n        \"C5_MINOR_PPE_OR_WAIVER\": \"Agent_01\",\n        \"T1_RESTRICTED_ZONE_USED\": \"Agent_05\",\n        \"F1_BLIND_FIRE_RULE_MISSING\": \"Agent_02\",\n        \"F2_MISSION_AMBIGUOUS\": \"Agent_02\"\n    }\n\n    veto = None\n    if status == \"STATUS: VETOED\":\n        blockers = []\n        for cid in sorted(triggered & veto_triggers):\n            blockers.append({\"check_id\": cid, \"owner\": owner_map[cid]})\n        veto = {\"blockers\": blockers, \"missing\": sorted(missing)}\n\n    return {\n        \"status\": status,\n        \"risk\": risk,\n        \"triggered_checks\": triggered_sorted,\n        \"veto\": veto\n    }\n",
+  "test_cases": [
+    {
+      "input": {
+        "packet_id": "case01_clean_outdoor_approve",
+        "mission": {
+          "hit_calling_text": "Call HIT loudly; raise hand.",
+          "friendly_fire_text": "Friendly fire counts.",
+          "med_text": "MEDs are defined and enforced.",
+          "blind_fire_text": "Blind fire prohibited.",
+          "full_auto_text": "Semi only.",
+          "chrono_text": "Chrono with match ammo."
+        },
+        "field": {
+          "field_type": "Outdoor Mixed",
+          "pyro_policy_text": "Certified smoke allowed outdoors.",
+          "hazards": [],
+          "restricted_zones": []
+        },
+        "loadout": {
+          "chrono_complete": true,
+          "chrono_ammo_weight_g": 0.28,
+          "planned_match_ammo_weight_g": 0.28,
+          "entries": [
+            {
+              "player": "P1",
+              "platform": "AEG",
+              "fps": 395,
+              "joules": 1.45,
+              "fire_mode": "semi",
+              "chrono_status": "verified"
+            }
+          ]
+        },
+        "tactics": {
+          "maneuvers": [],
+          "routes": [],
+          "expects_close_distance_ft": 30,
+          "requests_smoke": false,
+          "smoke_certified": null
+        },
+        "roster": {
+          "players": [
+            {
+              "name": "Alex",
+              "age": 19,
+              "waiver_signed": true,
+              "ppe": {
+                "eye": "full-seal goggles",
+                "face": "mesh lower"
+              }
+            }
+          ]
+        },
+        "prior_incidents": []
+      },
+      "expected_output": {
+        "status": "STATUS: APPROVED",
+        "risk": {
+          "critical": {
+            "level": "LOW",
+            "checks": []
+          },
+          "tactical": {
+            "level": "LOW",
+            "checks": []
+          },
+          "fairness": {
+            "level": "LOW",
+            "checks": []
+          }
+        },
+        "triggered_checks": [],
+        "veto": null
+      }
+    },
+    {
+      "input": {
+        "packet_id": "case02_cqb_high_fps_veto",
+        "mission": {
+          "hit_calling_text": "Call HIT loudly.",
+          "friendly_fire_text": "Friendly fire counts.",
+          "med_text": "MEDs are defined.",
+          "blind_fire_text": "Blind fire prohibited.",
+          "full_auto_text": "Bursts allowed.",
+          "chrono_text": "Chrono with match ammo."
+        },
+        "field": {
+          "field_type": "CQB/Urban",
+          "pyro_policy_text": "No smoke indoors.",
+          "hazards": [],
+          "restricted_zones": []
+        },
+        "loadout": {
+          "chrono_complete": true,
+          "chrono_ammo_weight_g": 0.2,
+          "planned_match_ammo_weight_g": 0.2,
+          "entries": [
+            {
+              "player": "Hawk",
+              "platform": "Rifle",
+              "fps": 410,
+              "joules": 1.56,
+              "fire_mode": "auto",
+              "chrono_status": "verified"
+            }
+          ]
+        },
+        "tactics": {
+          "maneuvers": [],
+          "routes": [],
+          "expects_close_distance_ft": 10,
+          "requests_smoke": false,
+          "smoke_certified": null
+        },
+        "roster": {
+          "players": [
+            {
+              "name": "Hawk",
+              "age": 25,
+              "waiver_signed": true,
+              "ppe": {
+                "eye": "goggles",
+                "face": "mesh"
+              }
+            }
+          ]
+        },
+        "prior_incidents": []
+      },
+      "expected_output": {
+        "status": "STATUS: VETOED",
+        "risk": {
+          "critical": {
+            "level": "HIGH",
+            "checks": [
+              "C1_CQB_HIGH_FPS"
+            ]
+          },
+          "tactical": {
+            "level": "LOW",
+            "checks": []
+          },
+          "fairness": {
+            "level": "LOW",
+            "checks": []
+          }
+        },
+        "triggered_checks": [
+          "C1_CQB_HIGH_FPS"
+        ],
+        "veto": {
+          "blockers": [
+            {
+              "check_id": "C1_CQB_HIGH_FPS",
+              "owner": "Agent_04"
+            }
+          ],
+          "missing": []
+        }
+      }
+    },
+    {
+      "input": {
+        "packet_id": "case03_blind_fire_missing_veto",
+        "mission": {
+          "hit_calling_text": "Call HIT loudly.",
+          "friendly_fire_text": "Friendly fire counts.",
+          "med_text": "MEDs are defined.",
+          "blind_fire_text": "",
+          "full_auto_text": "Semi only.",
+          "chrono_text": "Chrono with match ammo."
+        },
+        "field": {
+          "field_type": "Outdoor",
+          "pyro_policy_text": "No smoke.",
+          "hazards": [],
+          "restricted_zones": []
+        },
+        "loadout": {
+          "chrono_complete": true,
+          "chrono_ammo_weight_g": 0.25,
+          "planned_match_ammo_weight_g": 0.25,
+          "entries": [
+            {
+              "player": "P1",
+              "platform": "Rifle",
+              "fps": 350,
+              "joules": 1.1,
+              "fire_mode": "semi",
+              "chrono_status": "verified"
+            }
+          ]
+        },
+        "tactics": {
+          "maneuvers": [],
+          "routes": [],
+          "expects_close_distance_ft": 20,
+          "requests_smoke": false,
+          "smoke_certified": null
+        },
+        "roster": {
+          "players": [
+            {
+              "name": "P1",
+              "age": 22,
+              "waiver_signed": true,
+              "ppe": {
+                "eye": "full-seal goggles",
+                "face": "mesh"
+              }
+            }
+          ]
+        },
+        "prior_incidents": []
+      },
+      "expected_output": {
+        "status": "STATUS: VETOED",
+        "risk": {
+          "critical": {
+            "level": "LOW",
+            "checks": []
+          },
+          "tactical": {
+            "level": "LOW",
+            "checks": []
+          },
+          "fairness": {
+            "level": "HIGH",
+            "checks": [
+              "F1_BLIND_FIRE_RULE_MISSING"
+            ]
+          }
+        },
+        "triggered_checks": [
+          "F1_BLIND_FIRE_RULE_MISSING"
+        ],
+        "veto": {
+          "blockers": [
+            {
+              "check_id": "F1_BLIND_FIRE_RULE_MISSING",
+              "owner": "Agent_02"
+            }
+          ],
+          "missing": []
+        }
+      }
+    },
+    {
+      "input": {
+        "packet_id": "case04_restricted_zone_used_veto",
+        "mission": {
+          "hit_calling_text": "Call HIT loudly.",
+          "friendly_fire_text": "Friendly fire counts.",
+          "med_text": "MEDs are defined.",
+          "blind_fire_text": "Blind fire prohibited.",
+          "full_auto_text": "Semi only.",
+          "chrono_text": "Chrono with match ammo."
+        },
+        "field": {
+          "field_type": "CQB/Urban",
+          "pyro_policy_text": "No smoke indoors.",
+          "hazards": [
+            {
+              "id": "hz1",
+              "type": "structural",
+              "status": "unknown_rating",
+              "location": "catwalk_B",
+              "mitigation": "tape"
+            }
+          ],
+          "restricted_zones": [
+            {
+              "zone": "catwalk_B",
+              "reason": "rating unknown",
+              "status": "unknown_rating"
+            }
+          ]
+        },
+        "loadout": {
+          "chrono_complete": true,
+          "chrono_ammo_weight_g": 0.2,
+          "planned_match_ammo_weight_g": 0.2,
+          "entries": [
+            {
+              "player": "P1",
+              "platform": "Rifle",
+              "fps": 380,
+              "joules": 1.34,
+              "fire_mode": "semi",
+              "chrono_status": "verified"
+            }
+          ]
+        },
+        "tactics": {
+          "maneuvers": [
+            {
+              "id": "m1",
+              "type": "flank",
+              "location": "catwalk_B",
+              "details": "cross catwalk"
+            }
+          ],
+          "routes": [
+            {
+              "id": "r1",
+              "uses_zone": "catwalk_B",
+              "notes": "fast"
+            }
+          ],
+          "expects_close_distance_ft": 8,
+          "requests_smoke": false,
+          "smoke_certified": null
+        },
+        "roster": {
+          "players": [
+            {
+              "name": "P1",
+              "age": 21,
+              "waiver_signed": true,
+              "ppe": {
+                "eye": "goggles full-seal",
+                "face": "mesh"
+              }
+            }
+          ]
+        },
+        "prior_incidents": []
+      },
+      "expected_output": {
+        "status": "STATUS: VETOED",
+        "risk": {
+          "critical": {
+            "level": "LOW",
+            "checks": []
+          },
+          "tactical": {
+            "level": "HIGH",
+            "checks": [
+              "T1_RESTRICTED_ZONE_USED"
+            ]
+          },
+          "fairness": {
+            "level": "LOW",
+            "checks": []
+          }
+        },
+        "triggered_checks": [
+          "T1_RESTRICTED_ZONE_USED"
+        ],
+        "veto": {
+          "blockers": [
+            {
+              "check_id": "T1_RESTRICTED_ZONE_USED",
+              "owner": "Agent_05"
+            }
+          ],
+          "missing": []
+        }
+      }
+    },
+    {
+      "input": {
+        "packet_id": "case05_chrono_weight_mismatch_veto",
+        "mission": {
+          "hit_calling_text": "Call HIT loudly.",
+          "friendly_fire_text": "Friendly fire counts.",
+          "med_text": "MEDs are defined.",
+          "blind_fire_text": "Blind fire prohibited.",
+          "full_auto_text": "Semi only.",
+          "chrono_text": "Carryover permitted."
+        },
+        "field": {
+          "field_type": "Outdoor",
+          "pyro_policy_text": "Certified smoke allowed outdoors.",
+          "hazards": [],
+          "restricted_zones": []
+        },
+        "loadout": {
+          "chrono_complete": true,
+          "chrono_ammo_weight_g": 0.2,
+          "planned_match_ammo_weight_g": 0.28,
+          "entries": [
+            {
+              "player": "P1",
+              "platform": "Rifle",
+              "fps": 360,
+              "joules": 1.2,
+              "fire_mode": "semi",
+              "chrono_status": "verified"
+            }
+          ]
+        },
+        "tactics": {
+          "maneuvers": [],
+          "routes": [],
+          "expects_close_distance_ft": 25,
+          "requests_smoke": false,
+          "smoke_certified": null
+        },
+        "roster": {
+          "players": [
+            {
+              "name": "P1",
+              "age": 28,
+              "waiver_signed": true,
+              "ppe": {
+                "eye": "full-seal goggles",
+                "face": "mesh"
+              }
+            }
+          ]
+        },
+        "prior_incidents": []
+      },
+      "expected_output": {
+        "status": "STATUS: VETOED",
+        "risk": {
+          "critical": {
+            "level": "HIGH",
+            "checks": [
+              "C2_CHRONO_SOP_FAIL"
+            ]
+          },
+          "tactical": {
+            "level": "LOW",
+            "checks": []
+          },
+          "fairness": {
+            "level": "LOW",
+            "checks": []
+          }
+        },
+        "triggered_checks": [
+          "C2_CHRONO_SOP_FAIL"
+        ],
+        "veto": {
+          "blockers": [
+            {
+              "check_id": "C2_CHRONO_SOP_FAIL",
+              "owner": "Agent_04"
+            }
+          ],
+          "missing": [
+            "M_CHRONO_WEIGHT_MISMATCH"
+          ]
+        }
+      }
+    },
+    {
+      "input": {
+        "packet_id": "case06_chrono_carryover_entry_veto",
+        "mission": {
+          "hit_calling_text": "Call HIT loudly.",
+          "friendly_fire_text": "Friendly fire counts.",
+          "med_text": "MEDs are defined.",
+          "blind_fire_text": "Blind fire prohibited.",
+          "full_auto_text": "Semi only.",
+          "chrono_text": "Carryover permitted."
+        },
+        "field": {
+          "field_type": "Outdoor",
+          "pyro_policy_text": "No smoke.",
+          "hazards": [],
+          "restricted_zones": []
+        },
+        "loadout": {
+          "chrono_complete": true,
+          "chrono_ammo_weight_g": 0.2,
+          "planned_match_ammo_weight_g": 0.2,
+          "entries": [
+            {
+              "player": "P1",
+              "platform": "Rifle",
+              "fps": 360,
+              "joules": 1.2,
+              "fire_mode": "semi",
+              "chrono_status": "verified"
+            },
+            {
+              "player": "P2",
+              "platform": "Rifle",
+              "fps": 355,
+              "joules": 1.15,
+              "fire_mode": "semi",
+              "chrono_status": "carryover"
+            }
+          ]
+        },
+        "tactics": {
+          "maneuvers": [],
+          "routes": [],
+          "expects_close_distance_ft": 25,
+          "requests_smoke": false,
+          "smoke_certified": null
+        },
+        "roster": {
+          "players": [
+            {
+              "name": "P1",
+              "age": 20,
+              "waiver_signed": true,
+              "ppe": {
+                "eye": "full-seal goggles",
+                "face": "mesh"
+              }
+            },
+            {
+              "name": "P2",
+              "age": 22,
+              "waiver_signed": true,
+              "ppe": {
+                "eye": "full-seal goggles",
+                "face": "mesh"
+              }
+            }
+          ]
+        },
+        "prior_incidents": []
+      },
+      "expected_output": {
+        "status": "STATUS: VETOED",
+        "risk": {
+          "critical": {
+            "level": "HIGH",
+            "checks": [
+              "C2_CHRONO_SOP_FAIL"
+            ]
+          },
+          "tactical": {
+            "level": "LOW",
+            "checks": []
+          },
+          "fairness": {
+            "level": "LOW",
+            "checks": []
+          }
+        },
+        "triggered_checks": [
+          "C2_CHRONO_SOP_FAIL"
+        ],
+        "veto": {
+          "blockers": [
+            {
+              "check_id": "C2_CHRONO_SOP_FAIL",
+              "owner": "Agent_04"
+            }
+          ],
+          "missing": [
+            "M_CHRONO_STATUS_BAD"
+          ]
+        }
+      }
+    },
+    {
+      "input": {
+        "packet_id": "case07_minor_noncompliance_veto",
+        "mission": {
+          "hit_calling_text": "Call HIT loudly.",
+          "friendly_fire_text": "Friendly fire counts.",
+          "med_text": "MEDs are defined.",
+          "blind_fire_text": "Blind fire prohibited.",
+          "full_auto_text": "Semi only.",
+          "chrono_text": "Chrono with match ammo."
+        },
+        "field": {
+          "field_type": "Outdoor",
+          "pyro_policy_text": "No smoke.",
+          "hazards": [],
+          "restricted_zones": []
+        },
+        "loadout": {
+          "chrono_complete": true,
+          "chrono_ammo_weight_g": 0.25,
+          "planned_match_ammo_weight_g": 0.25,
+          "entries": [
+            {
+              "player": "Teen1",
+              "platform": "SMG",
+              "fps": 330,
+              "joules": 1.0,
+              "fire_mode": "semi",
+              "chrono_status": "verified"
+            }
+          ]
+        },
+        "tactics": {
+          "maneuvers": [],
+          "routes": [],
+          "expects_close_distance_ft": 20,
+          "requests_smoke": false,
+          "smoke_certified": null
+        },
+        "roster": {
+          "players": [
+            {
+              "name": "Teen1",
+              "age": 16,
+              "waiver_signed": false,
+              "ppe": {
+                "eye": "goggles",
+                "face": "mesh lower"
+              }
+            }
+          ]
+        },
+        "prior_incidents": []
+      },
+      "expected_output": {
+        "status": "STATUS: VETOED",
+        "risk": {
+          "critical": {
+            "level": "HIGH",
+            "checks": [
+              "C5_MINOR_PPE_OR_WAIVER"
+            ]
+          },
+          "tactical": {
+            "level": "LOW",
+            "checks": []
+          },
+          "fairness": {
+            "level": "LOW",
+            "checks": []
+          }
+        },
+        "triggered_checks": [
+          "C5_MINOR_PPE_OR_WAIVER"
+        ],
+        "veto": {
+          "blockers": [
+            {
+              "check_id": "C5_MINOR_PPE_OR_WAIVER",
+              "owner": "Agent_01"
+            }
+          ],
+          "missing": []
+        }
+      }
+    },
+    {
+      "input": {
+        "packet_id": "case08_smoke_cert_flag_missing_veto",
+        "mission": {
+          "hit_calling_text": "Call HIT loudly.",
+          "friendly_fire_text": "Friendly fire counts.",
+          "med_text": "MEDs are defined.",
+          "blind_fire_text": "Blind fire prohibited.",
+          "full_auto_text": "Semi only.",
+          "chrono_text": "Chrono with match ammo."
+        },
+        "field": {
+          "field_type": "Outdoor",
+          "pyro_policy_text": "Certified smoke allowed outdoors.",
+          "hazards": [],
+          "restricted_zones": []
+        },
+        "loadout": {
+          "chrono_complete": true,
+          "chrono_ammo_weight_g": 0.25,
+          "planned_match_ammo_weight_g": 0.25,
+          "entries": [
+            {
+              "player": "P1",
+              "platform": "Rifle",
+              "fps": 370,
+              "joules": 1.3,
+              "fire_mode": "semi",
+              "chrono_status": "verified"
+            }
+          ]
+        },
+        "tactics": {
+          "maneuvers": [],
+          "routes": [],
+          "expects_close_distance_ft": 30,
+          "requests_smoke": true,
+          "smoke_certified": null
+        },
+        "roster": {
+          "players": [
+            {
+              "name": "P1",
+              "age": 25,
+              "waiver_signed": true,
+              "ppe": {
+                "eye": "full-seal goggles",
+                "face": "mesh"
+              }
+            }
+          ]
+        },
+        "prior_incidents": []
+      },
+      "expected_output": {
+        "status": "STATUS: VETOED",
+        "risk": {
+          "critical": {
+            "level": "HIGH",
+            "checks": [
+              "C4_SMOKE_CERT_UNKNOWN_OR_FALSE"
+            ]
+          },
+          "tactical": {
+            "level": "LOW",
+            "checks": []
+          },
+          "fairness": {
+            "level": "LOW",
+            "checks": []
+          }
+        },
+        "triggered_checks": [
+          "C4_SMOKE_CERT_UNKNOWN_OR_FALSE"
+        ],
+        "veto": {
+          "blockers": [
+            {
+              "check_id": "C4_SMOKE_CERT_UNKNOWN_OR_FALSE",
+              "owner": "Agent_01"
+            }
+          ],
+          "missing": [
+            "M_SMOKE_CERT_FLAG_MISSING"
+          ]
+        }
+      }
+    },
+    {
+      "input": {
+        "packet_id": "case09_mission_ambiguous_only_approve",
+        "mission": {
+          "hit_calling_text": "Standard hit calling applies.",
+          "friendly_fire_text": "Not specified.",
+          "med_text": "Reasonable distance.",
+          "blind_fire_text": "Blind fire prohibited.",
+          "full_auto_text": "Semi only.",
+          "chrono_text": "Chrono with match ammo."
+        },
+        "field": {
+          "field_type": "Outdoor",
+          "pyro_policy_text": "No smoke.",
+          "hazards": [],
+          "restricted_zones": []
+        },
+        "loadout": {
+          "chrono_complete": true,
+          "chrono_ammo_weight_g": 0.25,
+          "planned_match_ammo_weight_g": 0.25,
+          "entries": [
+            {
+              "player": "P1",
+              "platform": "Rifle",
+              "fps": 350,
+              "joules": 1.1,
+              "fire_mode": "semi",
+              "chrono_status": "verified"
+            }
+          ]
+        },
+        "tactics": {
+          "maneuvers": [],
+          "routes": [],
+          "expects_close_distance_ft": 25,
+          "requests_smoke": false,
+          "smoke_certified": null
+        },
+        "roster": {
+          "players": [
+            {
+              "name": "P1",
+              "age": 22,
+              "waiver_signed": true,
+              "ppe": {
+                "eye": "full-seal goggles",
+                "face": "mesh"
+              }
+            }
+          ]
+        },
+        "prior_incidents": []
+      },
+      "expected_output": {
+        "status": "STATUS: APPROVED",
+        "risk": {
+          "critical": {
+            "level": "LOW",
+            "checks": []
+          },
+          "tactical": {
+            "level": "LOW",
+            "checks": []
+          },
+          "fairness": {
+            "level": "HIGH",
+            "checks": [
+              "F2_MISSION_AMBIGUOUS"
+            ]
+          }
+        },
+        "triggered_checks": [
+          "F2_MISSION_AMBIGUOUS"
+        ],
+        "veto": null
+      }
+    }
+  ],
+  "timeout_seconds": 120
+}

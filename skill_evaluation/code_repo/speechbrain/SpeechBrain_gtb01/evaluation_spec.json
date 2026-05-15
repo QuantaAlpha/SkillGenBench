@@ -1,0 +1,26 @@
+{
+  "task_id": "SpeechBrain_gtb01",
+  "evaluation_type": "groundtruth",
+  "output_kind": "audio",
+  "task_family": "artifact_transform",
+  "reference_mode": "directory",
+  "reference_relpath": "groundtruth/SpeechBrain_01/",
+  "reference_type": "exact",
+  "reference_strategy": "existing_groundtruth",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "audio_open",
+    "wer",
+    "cer"
+  ],
+  "thresholds": {
+    "wer": 0.15,
+    "cer": 0.1
+  },
+  "required_outputs": [
+    "output_01.wav",
+    "output_02.wav"
+  ],
+  "pass_input_dir": false,
+  "notes": "Speech separation task producing two separated audio outputs. Evaluation uses existing groundtruth directory with reference separated audio files. WER and CER metrics applied via round-trip ASR to verify separation quality. Both output files must be present and readable."
+}

@@ -1,0 +1,21 @@
+{
+  "task_id": "PDFPlumber_gtb02",
+  "evaluation_type": "groundtruth",
+  "output_kind": "csv",
+  "task_family": "extraction",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/PDFPlumber_02/gt.csv",
+  "reference_type": "exact",
+  "reference_strategy": "existing_groundtruth",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "csv_parse",
+    "csv_exact_match"
+  ],
+  "thresholds": {},
+  "required_outputs": [
+    "pdf_tables.csv"
+  ],
+  "pass_input_dir": false,
+  "notes": "Task extracts tables from first two pages of a PDF using PDFPlumber, merges them into a single CSV. Ground truth file exists at groundtruth/PDFPlumber_02/gt.csv for exact comparison. CSV must be parseable and match the reference exactly."
+}

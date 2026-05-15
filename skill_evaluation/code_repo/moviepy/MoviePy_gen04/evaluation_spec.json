@@ -1,0 +1,45 @@
+{
+  "task_id": "MoviePy_gen04",
+  "evaluation_type": "heuristic",
+  "output_kind": "video",
+  "task_family": "artifact_transform",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "video_open",
+    "temporal_consistency",
+    "colorfulness"
+  ],
+  "thresholds": {
+    "duration_tolerance_seconds": 0.1,
+    "fade_in_start_mean_intensity_max": 10,
+    "fade_in_mid_mean_intensity_min": 80,
+    "fade_in_mid_mean_intensity_max": 170,
+    "fade_in_end_mean_intensity_min": 200,
+    "fade_out_start_mean_intensity_min": 200,
+    "fade_out_mid_mean_intensity_min": 80,
+    "fade_out_mid_mean_intensity_max": 170,
+    "fade_out_end_mean_intensity_max": 10,
+    "fade_duration_seconds": 2.0,
+    "fade_in_sample_times": [
+      0.0,
+      1.0,
+      2.0
+    ],
+    "fade_out_sample_offsets": [
+      2.0,
+      1.0,
+      0.0
+    ],
+    "audio_required": true,
+    "min_audio_samples": 1000
+  },
+  "required_outputs": [
+    "faded_output.mp4"
+  ],
+  "pass_input_dir": false,
+  "notes": "Heuristic evaluation verifies fade-in/fade-out effects by sampling frames at specific timestamps and checking mean pixel intensity values. Fade-in frames (at 0s, 1s, 2s) should show monotonic brightness increase from near-black to full brightness. Fade-out frames (at duration-2s, duration-1s, duration-0s) should show monotonic brightness decrease from full brightness to near-black. Duration must match input video within tolerance. Audio track presence is verified by checking for non-zero audio samples. Temporal consistency metric ensures smooth transitions without artifacts."
+}

@@ -1,0 +1,30 @@
+{
+  "task_id": "Piper_gen01",
+  "evaluation_type": "heuristic",
+  "output_kind": "audio",
+  "task_family": "artifact_generation",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "audio_open",
+    "sample_rate",
+    "duration_range"
+  ],
+  "thresholds": {
+    "min_duration_sec": 3.0,
+    "max_duration_sec": 20.0,
+    "min_rms_db": -60.0,
+    "asr_must_contain_quote": true,
+    "asr_must_contain_apostrophe": true,
+    "asr_must_contain_question_mark": true,
+    "asr_max_sentence_count": 1
+  },
+  "required_outputs": [
+    "/workspace/out/quoted_sentence.wav"
+  ],
+  "pass_input_dir": false,
+  "notes": "Validates that output is a valid non-silent WAV file containing speech for exactly one sentence. Uses round_trip_asr to verify the synthesized sentence includes double quotes, apostrophe contraction, and question mark punctuation (not stripped). Duration bounds ensure only one sentence was synthesized, not the entire input file. Loudness check confirms non-silent audio."
+}

@@ -1,0 +1,42 @@
+[task]
+task_id = "FunASR_gtb03"
+source = "code_repo"
+repo_name = "FunASR"
+repo_slug = "funasr"
+collection_slug = "funasr"
+status = "enabled"
+status_reason = ""
+
+[runtime]
+docker_image = "heavy"
+needs_reference_repo = false
+reference_repo_name = ""
+
+[submission]
+kind = "script"
+target_file = ""
+
+[expected]
+output_file = "transcription_punctuated.txt"
+
+[context]
+input_dir = "context/input"
+docs_dir = "context/docs"
+groundtruth_dir = "context/groundtruth"
+
+[validation]
+tests_dir = "tests"
+runner = "tests/test.sh"
+expects_ctrf = true
+expects_reward = true
+
+[evaluation]
+type = "groundtruth"
+output_kind = "text"
+reference_mode = "single_file"
+reference_relpath = "groundtruth/FunASR_03/gt.txt"
+
+[skill]
+scope = "task"
+default_method = "origin_good_skill"
+skill_supported = true

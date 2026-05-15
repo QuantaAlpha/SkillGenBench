@@ -1,0 +1,6 @@
+[source]
+source = "domain_knowledge_doc"
+repo_name = "Rule_System_Application_Technical_Standards"
+repo_slug = "rule-system-application-technical-standards"
+collection_slug = "clbench_Rule_System_Application_Technical_Standards"
+skill_scope = "task"

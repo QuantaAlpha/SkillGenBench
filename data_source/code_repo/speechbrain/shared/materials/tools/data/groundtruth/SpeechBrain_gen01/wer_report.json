@@ -1,0 +1,14 @@
+{
+  "source_file": "SpeechBrain_gen01_input.json",
+  "scoring_mode": "all",
+  "total_wer": 75.0,
+  "sentence_error_rate": 100.0,
+  "num_ref_sents": 4,
+  "num_absent_sents": 1,
+  "num_edits": 9,
+  "insertions": 2,
+  "deletions": 5,
+  "substitutions": 2,
+  "utt_b_hyp_absent": true,
+  "utt_d_alignment_signature": "D,=,I"
+}

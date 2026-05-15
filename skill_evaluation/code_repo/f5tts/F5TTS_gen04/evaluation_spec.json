@@ -1,0 +1,28 @@
+{
+  "task_id": "F5TTS_gen04",
+  "evaluation_type": "heuristic",
+  "output_kind": "audio",
+  "task_family": "artifact_generation",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "audio_open",
+    "sample_rate",
+    "duration_range"
+  ],
+  "thresholds": {
+    "sample_rate": 24000,
+    "num_channels": 1,
+    "min_duration": 1.0,
+    "max_duration": 30.0,
+    "min_rms": 0.001
+  },
+  "required_outputs": [
+    "synthesized_speech.wav"
+  ],
+  "pass_input_dir": false,
+  "notes": "Heuristic evaluation validates F5-TTS specific technical requirements: exact 24kHz sample rate (distinguishes from generic TTS), mono channel, valid WAV format, non-silent audio with reasonable duration. The 24kHz sample rate is the critical discriminator for F5-TTS output. Duration bounds ensure complete synthesis without truncation or excessive silence. RMS threshold confirms actual speech content rather than silence."
+}

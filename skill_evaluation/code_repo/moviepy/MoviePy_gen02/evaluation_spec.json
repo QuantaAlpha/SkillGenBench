@@ -1,0 +1,34 @@
+{
+  "task_id": "MoviePy_gen02",
+  "evaluation_type": "heuristic",
+  "output_kind": "video",
+  "task_family": "artifact_transform",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "video_open",
+    "temporal_consistency",
+    "colorfulness"
+  ],
+  "thresholds": {
+    "duration_tolerance_sec": 0.1,
+    "fade_duration_sec": 2.0,
+    "fade_check_window_sec": 0.5,
+    "start_luminance_max": 30,
+    "end_luminance_max": 30,
+    "start_audio_rms_max": 0.05,
+    "end_audio_rms_max": 0.05,
+    "middle_luminance_min": 80,
+    "middle_audio_rms_min": 0.15,
+    "required_video_codec": "h264",
+    "required_audio_codec": "aac"
+  },
+  "required_outputs": [
+    "faded_output.mp4"
+  ],
+  "pass_input_dir": false,
+  "notes": "Heuristic evaluation validates: (1) MP4 format with H.264/AAC codecs, (2) duration preservation within 0.1s, (3) synchronized audiovisual fade-in during first 2s (dark/quiet in first 0.5s, gradual increase), (4) synchronized audiovisual fade-out during last 2s (gradual decrease, dark/quiet in last 0.5s), (5) normal levels in middle section. Audio RMS and frame luminance analysis confirm fade synchronization. Thresholds ensure both audio and video fade together rather than video-only fading."
+}

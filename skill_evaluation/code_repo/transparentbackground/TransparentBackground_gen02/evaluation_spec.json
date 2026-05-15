@@ -1,0 +1,32 @@
+{
+  "task_id": "TransparentBackground_gen02",
+  "evaluation_type": "heuristic",
+  "output_kind": "image",
+  "task_family": "artifact_transform",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "image_open",
+    "image_dimensions"
+  ],
+  "thresholds": {
+    "width": 1275,
+    "height": 925,
+    "channels": 4,
+    "mode": "RGBA",
+    "alpha_min_max": [
+      0,
+      254
+    ],
+    "alpha_max_min": 1,
+    "rgb_not_uniform": true
+  },
+  "required_outputs": [
+    "cutout_fast.png"
+  ],
+  "pass_input_dir": false,
+  "notes": "Verifies PNG with exact dimensions 1275x925, RGBA mode with 4 channels, and meaningful transparency in alpha channel (min alpha < 255, max alpha > 0). Also confirms RGB content is present and not a single-channel mask by checking RGB channels are not all identical. Removed NIQE metric as it is not necessary for validating transparency and format requirements."
+}

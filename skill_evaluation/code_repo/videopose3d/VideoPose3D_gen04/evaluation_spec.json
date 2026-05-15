@@ -1,0 +1,31 @@
+{
+  "task_id": "VideoPose3D_gen04",
+  "evaluation_type": "heuristic",
+  "output_kind": "json",
+  "task_family": "detection_or_classification",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "json_parse",
+    "json_schema",
+    "field_constraints"
+  ],
+  "thresholds": {
+    "exact_frame_count": 110,
+    "joints_per_frame": 17,
+    "coordinates_per_joint": 3,
+    "min_frame_index": 0,
+    "max_frame_index": 109,
+    "min_coordinate_value": -10000,
+    "max_coordinate_value": 10000,
+    "min_absolute_coordinate": 100
+  },
+  "required_outputs": [
+    "causal_pose_3d.json"
+  ],
+  "pass_input_dir": false,
+  "notes": "Validates causal 3D pose estimation output with strict frame-by-frame correspondence. Checks: (1) exactly 110 frames matching input count, (2) sequential frame indices 0-109 without gaps, (3) exactly 17 joints per frame in Human3.6M format, (4) three xyz coordinates per joint, (5) millimeter-scale values (typically hundreds to thousands), (6) presence of valid 3D coordinates confirming successful lifting from 2D. The min_absolute_coordinate threshold ensures at least some coordinates have meaningful magnitude indicating 3D reconstruction rather than zero/passthrough values."
+}

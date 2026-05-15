@@ -1,0 +1,41 @@
+[task]
+task_id = "StyleTransfer_gen03"
+source = "code_repo"
+repo_name = "StyleTransfer"
+repo_slug = "styletransfer"
+collection_slug = "styletransfer"
+status = "enabled"
+status_reason = ""
+
+[runtime]
+docker_image = "heavy"
+needs_reference_repo = false
+reference_repo_name = ""
+
+[submission]
+kind = "script"
+target_file = ""
+
+[expected]
+output_file = "data/output-images/content_stylized_style_init-content.png"
+
+[context]
+input_dir = "context/input"
+docs_dir = "context/docs"
+
+[validation]
+tests_dir = "tests"
+runner = "tests/test.sh"
+expects_ctrf = true
+expects_reward = true
+
+[evaluation]
+type = "reference"
+output_kind = "image"
+reference_mode = "single_file"
+reference_relpath = "groundtruth/StyleTransfer_gen03/content_stylized_style_init-content.png"
+
+[skill]
+scope = "task"
+default_method = "origin_good_skill"
+skill_supported = true

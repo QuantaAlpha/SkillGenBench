@@ -1,0 +1,30 @@
+{
+  "task_id": "DeScratch_gen01",
+  "evaluation_type": "heuristic",
+  "output_kind": "image",
+  "task_family": "artifact_transform",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "image_open",
+    "image_dimensions",
+    "niqe"
+  ],
+  "thresholds": {
+    "width": 3008,
+    "height": 2000,
+    "channels": 3,
+    "mode": "RGB",
+    "min_file_size_mb": 2.0,
+    "max_file_size_mb": 15.0,
+    "max_niqe": 8.0
+  },
+  "required_outputs": [
+    "restored_photo.png"
+  ],
+  "pass_input_dir": false,
+  "notes": "Heuristic evaluation for scratch removal task. Critical checks: (1) valid PNG format, (2) exact dimension preservation (3008×2000), (3) RGB color mode, (4) reasonable file size for uncompressed PNG (2-15MB), (5) perceptual quality via NIQE score. The dimension check is the primary validation that the agent correctly handled DeScratch's patch-based processing without introducing padding or resizing artifacts. NIQE threshold ensures the output is not severely degraded or blank."
+}

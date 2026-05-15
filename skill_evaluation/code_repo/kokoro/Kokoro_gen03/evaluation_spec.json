@@ -1,0 +1,27 @@
+{
+  "task_id": "Kokoro_gen03",
+  "evaluation_type": "heuristic",
+  "output_kind": "audio",
+  "task_family": "artifact_generation",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "audio_open",
+    "sample_rate",
+    "duration_range"
+  ],
+  "thresholds": {
+    "sample_rate": 24000,
+    "min_duration_seconds": 5.0,
+    "max_duration_seconds": 25.0,
+    "min_rms_db": -60.0
+  },
+  "required_outputs": [
+    "output.wav"
+  ],
+  "pass_input_dir": false,
+  "notes": "Evaluates synthesized speech at 1.5x speed. Duration range assumes baseline normal-speed synthesis would be ~15-35 seconds for typical architecture text, so 1.5x speed yields ~10-23 seconds (using 5-25s range with margin). Sample rate 24000 Hz is Kokoro's default. Loudness check ensures non-silent audio. No reference needed as speed acceleration is verified through duration constraints relative to expected text length."
+}

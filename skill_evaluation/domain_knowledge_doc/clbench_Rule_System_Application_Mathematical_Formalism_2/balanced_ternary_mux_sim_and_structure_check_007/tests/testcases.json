@@ -1,0 +1,544 @@
+{
+  "task_id": "balanced_ternary_mux_sim_and_structure_check_007",
+  "test_id": "tc_007",
+  "setup_code": "import math\nimport numpy as np",
+  "function_name": "solve",
+  "solution_code": "def solve(input_data):\n    # Balanced ternary 3:1 MUX simulator + structural checker\n    # Document-specific rules:\n    # - Table 8: selection rule S=-1->I-1, S=0->I0, S=1->I1\n    # - Table 5: 1-3 decoder outputs (one is 1, others -1)\n    # - Table 1: TMIN/TMAX are min/max over inputs; multi-input allowed\n    # - Figure 20 text: required structure = 1 decoder + 3 two-input TMIN + 1 three-input TMAX\n\n    S = input_data['S']\n    I = input_data['I']\n    netlist = input_data.get('netlist', {})\n\n    # ---- helpers ----\n    def is_bt(v):\n        return isinstance(v, int) and v in (-1, 0, 1)\n\n    def tmin(vals):\n        return min(vals)\n\n    def tmax(vals):\n        return max(vals)\n\n    # ---- functional output (Table 8) ----\n    if not is_bt(S):\n        raise ValueError('S must be in {-1,0,1}')\n    for k in ('I-1', 'I0', 'I1'):\n        if k not in I or not is_bt(I[k]):\n            raise ValueError('All inputs must be in {-1,0,1} and include I-1,I0,I1')\n\n    if S == -1:\n        out = I['I-1']\n    elif S == 0:\n        out = I['I0']\n    else:\n        out = I['I1']\n\n    # ---- structural check (Figure 20) ----\n    comps = netlist.get('components', [])\n    errors = []\n\n    # Acceptable type aliases (netlists may vary in naming)\n    DEC_TYPES = {'DECODER_1_3', 'DEC1_3', 'DECODER', '1-3_DECODER'}\n    TMIN_TYPES = {'TMIN'}\n    TMAX_TYPES = {'TMAX'}\n\n    # Basic component parsing\n    if not isinstance(comps, list):\n        errors.append('netlist.components must be a list')\n        return {'out': out, 'structure_ok': False, 'structure_errors': errors}\n\n    # Index components by name and collect by type\n    by_name = {}\n    decs = []\n    tmins = []\n    tmaxs = []\n\n    for c in comps:\n        if not isinstance(c, dict):\n            errors.append('Each component must be a dict')\n            continue\n        ctype = c.get('type')\n        name = c.get('name')\n        ins = c.get('inputs')\n        out_sig = c.get('output')\n        if not isinstance(name, str) or not name:\n            errors.append('Component missing valid name')\n            continue\n        if name in by_name:\n            errors.append(f'Duplicate component name: {name}')\n            continue\n        if not isinstance(ctype, str):\n            errors.append(f'Component {name} missing valid type')\n            continue\n        if not isinstance(ins, list) or not all(isinstance(x, str) for x in ins):\n            errors.append(f'Component {name} inputs must be list[str]')\n            continue\n        if not isinstance(out_sig, str) or not out_sig:\n            errors.append(f'Component {name} missing valid output signal')\n            continue\n\n        by_name[name] = c\n        if ctype in DEC_TYPES:\n            decs.append(c)\n        elif ctype in TMIN_TYPES:\n            tmins.append(c)\n        elif ctype in TMAX_TYPES:\n            tmaxs.append(c)\n        else:\n            # Unknown components are not allowed for strict structural compliance\n            errors.append(f'Unexpected component type: {ctype} ({name})')\n\n    # If unknown component types exist, still continue to report other issues\n\n    # Count/type checks\n    if len(decs) != 1:\n        errors.append(f'Expected exactly 1 decoder, found {len(decs)}')\n    if len(tmins) != 3:\n        errors.append(f'Expected exactly 3 TMIN gates, found {len(tmins)}')\n    if len(tmaxs) != 1:\n        errors.append(f'Expected exactly 1 TMAX gate, found {len(tmaxs)}')\n\n    # Early exit if critical missing\n    if len(decs) != 1 or len(tmins) != 3 or len(tmaxs) != 1:\n        return {'out': out, 'structure_ok': False, 'structure_errors': errors}\n\n    dec = decs[0]\n    final_tmax = tmaxs[0]\n\n    # Decoder must be driven by S (single input)\n    if len(dec['inputs']) != 1 or dec['inputs'][0] != 'S':\n        errors.append('Decoder must have exactly one input signal named \"S\"')\n\n    # Decoder must output three signals: S-1, S0, S1 (document naming in Figure 20)\n    # Since our simplified component model has only one output field, we require decoder to be represented\n    # as three separate decoder components OR as one decoder with output=\"S\" is impossible.\n    # To keep this benchmark solvable, we encode decoder as ONE component whose output is a tuple-like string.\n    # Required: output == \"S-1,S0,S1\" exactly.\n    if dec['output'] != 'S-1,S0,S1':\n        errors.append('Decoder output must be the combined signal string \"S-1,S0,S1\"')\n\n    # TMIN arity and required pairing with data inputs\n    # Each TMIN must take one of {S-1,S0,S1} and the corresponding data input {I-1,I0,I1}\n    required_pairs = {\n        'S-1': 'I-1',\n        'S0': 'I0',\n        'S1': 'I1'\n    }\n\n    used_sel = set()\n    tmin_outs = []\n\n    for g in tmins:\n        if len(g['inputs']) != 2:\n            errors.append(f\"TMIN {g['name']} must have exactly 2 inputs\")\n            continue\n        a, b = g['inputs']\n        # Determine which is selection and which is data\n        sel = None\n        dat = None\n        if a in required_pairs:\n            sel, dat = a, b\n        elif b in required_pairs:\n            sel, dat = b, a\n        else:\n            errors.append(f\"TMIN {g['name']} must take one decoder output among S-1,S0,S1\")\n            continue\n        if required_pairs[sel] != dat:\n            errors.append(f\"TMIN {g['name']} must pair {sel} with {required_pairs[sel]} (found {dat})\")\n        if sel in used_sel:\n            errors.append(f\"Decoder output {sel} is used by multiple TMIN gates\")\n        used_sel.add(sel)\n        tmin_outs.append(g['output'])\n\n    if used_sel != set(required_pairs.keys()):\n        missing = set(required_pairs.keys()) - used_sel\n        extra = used_sel - set(required_pairs.keys())\n        if missing:\n            errors.append(f\"Missing TMIN for decoder outputs: {sorted(missing)}\")\n        if extra:\n            errors.append(f\"Unexpected decoder outputs used by TMIN: {sorted(extra)}\")\n\n    # Final TMAX must be 3-input and take exactly the three TMIN outputs\n    if len(final_tmax['inputs']) != 3:\n        errors.append('Final TMAX must have exactly 3 inputs')\n    else:\n        if set(final_tmax['inputs']) != set(tmin_outs):\n            errors.append('Final TMAX inputs must be exactly the three TMIN outputs')\n\n    # Final output signal name must be OUT\n    if final_tmax['output'] != 'OUT':\n        errors.append('Final TMAX output must be signal named \"OUT\"')\n\n    structure_ok = (len(errors) == 0)\n    return {'out': out, 'structure_ok': structure_ok, 'structure_errors': errors}\n",
+  "test_cases": [
+    {
+      "input": {
+        "S": -1,
+        "I": {
+          "I-1": 1,
+          "I0": -1,
+          "I1": 0
+        },
+        "netlist": {
+          "components": [
+            {
+              "type": "DECODER_1_3",
+              "name": "U1",
+              "inputs": [
+                "S"
+              ],
+              "output": "S-1,S0,S1"
+            },
+            {
+              "type": "TMIN",
+              "name": "U2",
+              "inputs": [
+                "S-1",
+                "I-1"
+              ],
+              "output": "W2"
+            },
+            {
+              "type": "TMIN",
+              "name": "U3",
+              "inputs": [
+                "S0",
+                "I0"
+              ],
+              "output": "W3"
+            },
+            {
+              "type": "TMIN",
+              "name": "U4",
+              "inputs": [
+                "S1",
+                "I1"
+              ],
+              "output": "W4"
+            },
+            {
+              "type": "TMAX",
+              "name": "U5",
+              "inputs": [
+                "W2",
+                "W3",
+                "W4"
+              ],
+              "output": "OUT"
+            }
+          ],
+          "signals": {}
+        }
+      },
+      "expected_output": {
+        "out": 1,
+        "structure_ok": true,
+        "structure_errors": []
+      }
+    },
+    {
+      "input": {
+        "S": 0,
+        "I": {
+          "I-1": -1,
+          "I0": 1,
+          "I1": -1
+        },
+        "netlist": {
+          "components": [
+            {
+              "type": "DEC1_3",
+              "name": "D",
+              "inputs": [
+                "S"
+              ],
+              "output": "S-1,S0,S1"
+            },
+            {
+              "type": "TMIN",
+              "name": "M0",
+              "inputs": [
+                "I0",
+                "S0"
+              ],
+              "output": "X0"
+            },
+            {
+              "type": "TMIN",
+              "name": "M1",
+              "inputs": [
+                "S-1",
+                "I-1"
+              ],
+              "output": "X-1"
+            },
+            {
+              "type": "TMIN",
+              "name": "M2",
+              "inputs": [
+                "I1",
+                "S1"
+              ],
+              "output": "X1"
+            },
+            {
+              "type": "TMAX",
+              "name": "MX",
+              "inputs": [
+                "X1",
+                "X0",
+                "X-1"
+              ],
+              "output": "OUT"
+            }
+          ],
+          "signals": {}
+        }
+      },
+      "expected_output": {
+        "out": 1,
+        "structure_ok": true,
+        "structure_errors": []
+      }
+    },
+    {
+      "input": {
+        "S": 1,
+        "I": {
+          "I-1": 0,
+          "I0": -1,
+          "I1": 1
+        },
+        "netlist": {
+          "components": [
+            {
+              "type": "DECODER_1_3",
+              "name": "U1",
+              "inputs": [
+                "S"
+              ],
+              "output": "S-1,S0,S1"
+            },
+            {
+              "type": "TMIN",
+              "name": "U2",
+              "inputs": [
+                "S-1",
+                "I-1"
+              ],
+              "output": "W2"
+            },
+            {
+              "type": "TMIN",
+              "name": "U3",
+              "inputs": [
+                "S0",
+                "I0"
+              ],
+              "output": "W3"
+            },
+            {
+              "type": "TMIN",
+              "name": "U4",
+              "inputs": [
+                "S1",
+                "I1"
+              ],
+              "output": "W4"
+            },
+            {
+              "type": "TMAX",
+              "name": "U5",
+              "inputs": [
+                "W2",
+                "W3",
+                "W4"
+              ],
+              "output": "OUT"
+            }
+          ],
+          "signals": {}
+        }
+      },
+      "expected_output": {
+        "out": 1,
+        "structure_ok": true,
+        "structure_errors": []
+      }
+    },
+    {
+      "input": {
+        "S": -1,
+        "I": {
+          "I-1": -1,
+          "I0": 0,
+          "I1": 1
+        },
+        "netlist": {
+          "components": [
+            {
+              "type": "DECODER_1_3",
+              "name": "U1",
+              "inputs": [
+                "S"
+              ],
+              "output": "S-1,S0,S1"
+            },
+            {
+              "type": "TMIN",
+              "name": "U2",
+              "inputs": [
+                "S-1",
+                "I-1"
+              ],
+              "output": "W2"
+            },
+            {
+              "type": "TMIN",
+              "name": "U3",
+              "inputs": [
+                "S0",
+                "I0"
+              ],
+              "output": "W3"
+            },
+            {
+              "type": "TMIN",
+              "name": "U4",
+              "inputs": [
+                "S1",
+                "I1"
+              ],
+              "output": "W4"
+            },
+            {
+              "type": "TMAX",
+              "name": "U5",
+              "inputs": [
+                "W2",
+                "W3",
+                "W4"
+              ],
+              "output": "OUT"
+            }
+          ],
+          "signals": {}
+        }
+      },
+      "expected_output": {
+        "out": -1,
+        "structure_ok": true,
+        "structure_errors": []
+      }
+    },
+    {
+      "input": {
+        "S": 0,
+        "I": {
+          "I-1": 1,
+          "I0": 0,
+          "I1": -1
+        },
+        "netlist": {
+          "components": [
+            {
+              "type": "DECODER_1_3",
+              "name": "U1",
+              "inputs": [
+                "S"
+              ],
+              "output": "S-1,S0,S1"
+            },
+            {
+              "type": "TMIN",
+              "name": "U2",
+              "inputs": [
+                "S-1",
+                "I-1"
+              ],
+              "output": "W2"
+            },
+            {
+              "type": "TMIN",
+              "name": "U3",
+              "inputs": [
+                "S0",
+                "I0"
+              ],
+              "output": "W3"
+            },
+            {
+              "type": "TMIN",
+              "name": "U4",
+              "inputs": [
+                "S1",
+                "I1"
+              ],
+              "output": "W4"
+            },
+            {
+              "type": "TMAX",
+              "name": "U5",
+              "inputs": [
+                "W2",
+                "W3",
+                "W4"
+              ],
+              "output": "OUT"
+            }
+          ],
+          "signals": {}
+        }
+      },
+      "expected_output": {
+        "out": 0,
+        "structure_ok": true,
+        "structure_errors": []
+      }
+    },
+    {
+      "input": {
+        "S": 1,
+        "I": {
+          "I-1": -1,
+          "I0": 1,
+          "I1": 0
+        },
+        "netlist": {
+          "components": [
+            {
+              "type": "DECODER_1_3",
+              "name": "U1",
+              "inputs": [
+                "S"
+              ],
+              "output": "S-1,S0,S1"
+            },
+            {
+              "type": "TMIN",
+              "name": "U2",
+              "inputs": [
+                "S-1",
+                "I-1"
+              ],
+              "output": "W2"
+            },
+            {
+              "type": "TMIN",
+              "name": "U3",
+              "inputs": [
+                "S0",
+                "I0"
+              ],
+              "output": "W3"
+            },
+            {
+              "type": "TMIN",
+              "name": "U4",
+              "inputs": [
+                "S1",
+                "I1"
+              ],
+              "output": "W4"
+            },
+            {
+              "type": "TMAX",
+              "name": "U5",
+              "inputs": [
+                "W2",
+                "W3",
+                "W4"
+              ],
+              "output": "OUT"
+            }
+          ],
+          "signals": {}
+        }
+      },
+      "expected_output": {
+        "out": 0,
+        "structure_ok": true,
+        "structure_errors": []
+      }
+    },
+    {
+      "input": {
+        "S": -1,
+        "I": {
+          "I-1": 1,
+          "I0": 0,
+          "I1": -1
+        },
+        "netlist": {
+          "components": [
+            {
+              "type": "DECODER_1_3",
+              "name": "U1",
+              "inputs": [
+                "S"
+              ],
+              "output": "S-1,S0,S1"
+            },
+            {
+              "type": "TMIN",
+              "name": "U2",
+              "inputs": [
+                "S-1",
+                "I0"
+              ],
+              "output": "W2"
+            },
+            {
+              "type": "TMIN",
+              "name": "U3",
+              "inputs": [
+                "S0",
+                "I-1"
+              ],
+              "output": "W3"
+            },
+            {
+              "type": "TMIN",
+              "name": "U4",
+              "inputs": [
+                "S1",
+                "I1"
+              ],
+              "output": "W4"
+            },
+            {
+              "type": "TMAX",
+              "name": "U5",
+              "inputs": [
+                "W2",
+                "W3",
+                "W4"
+              ],
+              "output": "OUT"
+            }
+          ],
+          "signals": {}
+        }
+      },
+      "expected_output": {
+        "out": 1,
+        "structure_ok": false,
+        "structure_errors": [
+          "TMIN U2 must pair S-1 with I-1 (found I0)",
+          "TMIN U3 must pair S0 with I0 (found I-1)"
+        ]
+      }
+    },
+    {
+      "input": {
+        "S": 0,
+        "I": {
+          "I-1": -1,
+          "I0": 1,
+          "I1": 0
+        },
+        "netlist": {
+          "components": [
+            {
+              "type": "DECODER_1_3",
+              "name": "U1",
+              "inputs": [
+                "S"
+              ],
+              "output": "S-1,S0,S1"
+            },
+            {
+              "type": "TMIN",
+              "name": "U2",
+              "inputs": [
+                "S-1",
+                "I-1"
+              ],
+              "output": "W2"
+            },
+            {
+              "type": "TMIN",
+              "name": "U3",
+              "inputs": [
+                "S0",
+                "I0"
+              ],
+              "output": "W3"
+            },
+            {
+              "type": "TMIN",
+              "name": "U4",
+              "inputs": [
+                "S1",
+                "I1"
+              ],
+              "output": "W4"
+            },
+            {
+              "type": "TMAX",
+              "name": "U5",
+              "inputs": [
+                "W2",
+                "W3",
+                "W4"
+              ],
+              "output": "OUT"
+            },
+            {
+              "type": "TMIN",
+              "name": "EXTRA",
+              "inputs": [
+                "I0",
+                "I1"
+              ],
+              "output": "JUNK"
+            }
+          ],
+          "signals": {}
+        }
+      },
+      "expected_output": {
+        "out": 1,
+        "structure_ok": false,
+        "structure_errors": [
+          "Expected exactly 3 TMIN gates, found 4"
+        ]
+      }
+    }
+  ],
+  "timeout_seconds": 120
+}

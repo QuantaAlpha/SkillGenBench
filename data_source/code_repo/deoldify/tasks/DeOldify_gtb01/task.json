@@ -1,0 +1,14 @@
+{
+  "task_id": "DeOldify_gtb01",
+  "source": "code_repo",
+  "repo_name": "DeOldify",
+  "repo_slug": "deoldify",
+  "collection_slug": "deoldify",
+  "skill_scope": "task",
+  "available_modes": [
+    "good_skill"
+  ],
+  "submission_kind": "script",
+  "submission_target_file": "",
+  "expected_output_file": "deoldify_stable.jpg",
+}

@@ -1,0 +1,12 @@
+{
+  "task_id": "moviepy-task-001",
+  "source": "code_doc",
+  "repo_name": "moviepy",
+  "repo_slug": "moviepy",
+  "collection_slug": "moviepy",
+  "skill_scope": "task",
+  "skill_supported": true,
+  "submission_kind": "agent_output",
+  "submission_target_file": "agent_output.py",
+  "expected_output_file": "",
+}

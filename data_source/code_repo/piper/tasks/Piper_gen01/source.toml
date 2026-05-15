@@ -1,0 +1,6 @@
+[source]
+source = "code_repo"
+repo_name = "Piper"
+repo_slug = "piper"
+collection_slug = "piper"
+skill_scope = "task"

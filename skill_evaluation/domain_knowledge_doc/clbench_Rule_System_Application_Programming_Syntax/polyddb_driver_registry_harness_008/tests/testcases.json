@@ -1,0 +1,814 @@
+{
+  "task_id": "polyddb_driver_registry_harness_008",
+  "test_id": "tc_008",
+  "setup_code": "import math\nimport numpy as np\nfrom typing import *\n",
+  "function_name": "solve",
+  "solution_code": "def solve(input_data):\n    \"\"\"Simulated PolyDB driver registry + facade routing + CMake artifact checks.\"\"\"\n\n    # ---------------- Document-specific constants ----------------\n    # Section 6.3: CMake backend enable options (canonical names)\n    OPT_ORACLE = \"PolyDB_ENABLE_ORACLE\"\n    OPT_DB2 = \"PolyDB_ENABLE_DB2\"\n    OPT_SYBASE = \"PolyDB_ENABLE_SYBASE\"\n\n    # Section 6.1: driver module target names (logical structure)\n    ART_ORACLE = \"PolyDB_oracle\"\n    ART_DB2 = \"PolyDB_db2\"\n    ART_SYBASE = \"PolyDB_sybase\"\n    ART_CORE = \"PolyDB\"\n\n    # Section 2.3 / 5.1: supported DatabaseType values\n    VALID_TYPES = {\"Oracle\", \"Db2\", \"Sybase\"}\n\n    # ---------------- Internal simulation types ----------------\n    call_trace = []\n\n    class MockPreparedStatement:\n        def __init__(self, driver_name, sql):\n            self.driver_name = driver_name\n            self.sql = sql\n\n        def execute(self):\n            call_trace.append({\"who\": self.driver_name, \"method\": \"IPreparedStatement.execute\", \"arg\": None})\n            return 1\n\n        def execute_query(self):\n            call_trace.append({\"who\": self.driver_name, \"method\": \"IPreparedStatement.execute_query\", \"arg\": None})\n            return {\"rows\": []}\n\n    class MockConnection:\n        def __init__(self, driver_name):\n            self.driver_name = driver_name\n\n        def prepare(self, sql):\n            call_trace.append({\"who\": self.driver_name, \"method\": \"IConnection.prepare\", \"arg\": sql})\n            return MockPreparedStatement(self.driver_name, sql)\n\n        def execute(self, sql):\n            call_trace.append({\"who\": self.driver_name, \"method\": \"IConnection.execute\", \"arg\": sql})\n            return 1\n\n    class MockDriver:\n        def __init__(self, db_type, name):\n            self._type = db_type\n            self._name = name\n\n        def name(self):\n            return self._name\n\n        def connect(self, config):\n            call_trace.append({\"who\": self._name, \"method\": \"IDriver.connect\", \"arg\": config.get(\"type\")})\n            return MockConnection(self._name)\n\n    # ---------------- Registry (Section 12.2) ----------------\n    registry = {}\n\n    def register_driver(db_type, driver_name):\n        registry[db_type] = (lambda t=db_type, n=driver_name: MockDriver(t, n))\n\n    def get_driver(db_type):\n        fac = registry.get(db_type)\n        return fac() if fac else None\n\n    # ---------------- Facades (Section 5.4/5.5) ----------------\n    class Database:\n        def __init__(self, driver, config):\n            self._driver = driver\n            self._config = config\n\n        @staticmethod\n        def create(config):\n            db_type = config.get(\"type\")\n            drv = get_driver(db_type)\n            if drv is None:\n                raise KeyError(\"driver_not_registered\")\n            return Database(drv, config)\n\n        def driver_name(self):\n            return self._driver.name()\n\n        def connect(self):\n            return self._driver.connect(self._config)\n\n    # ---------------- CMake artifact simulator (Section 6.3) ----------------\n    def simulate_build_artifacts(build_options):\n        # Default ON per document\n        enable_oracle = bool(build_options.get(OPT_ORACLE, True))\n        enable_db2 = bool(build_options.get(OPT_DB2, True))\n        enable_sybase = bool(build_options.get(OPT_SYBASE, True))\n\n        arts = {ART_CORE}\n        if enable_oracle:\n            arts.add(ART_ORACLE)\n        if enable_db2:\n            arts.add(ART_DB2)\n        if enable_sybase:\n            arts.add(ART_SYBASE)\n        return arts\n\n    # ---------------- Execute actions ----------------\n    created_db_driver_name_by_type = {}\n    db_by_type = {}\n    conn_by_type = {}\n    stmt_by_type = {}\n    build_artifacts = set()\n\n    for act in input_data.get(\"actions\", []):\n        op = act.get(\"op\")\n\n        if op == \"register_driver\":\n            t = act.get(\"type\")\n            if t in VALID_TYPES:\n                register_driver(t, act.get(\"driver_name\"))\n\n        elif op == \"create_db\":\n            t = act.get(\"type\")\n            try:\n                db = Database.create({\"type\": t})\n                db_by_type[t] = db\n                created_db_driver_name_by_type[t] = db.driver_name()\n            except Exception:\n                created_db_driver_name_by_type[t] = None\n\n        elif op == \"db_connect\":\n            t = act.get(\"type\")\n            db = db_by_type.get(t)\n            if db is not None:\n                conn_by_type[t] = db.connect()\n\n        elif op == \"conn_prepare\":\n            t = act.get(\"type\")\n            conn = conn_by_type.get(t)\n            if conn is not None:\n                stmt_by_type[t] = conn.prepare(act.get(\"sql\", \"\"))\n\n        elif op == \"stmt_execute\":\n            t = act.get(\"type\")\n            st = stmt_by_type.get(t)\n            if st is not None:\n                st.execute()\n\n        elif op == \"stmt_execute_query\":\n            t = act.get(\"type\")\n            st = stmt_by_type.get(t)\n            if st is not None:\n                st.execute_query()\n\n        elif op == \"conn_execute\":\n            t = act.get(\"type\")\n            conn = conn_by_type.get(t)\n            if conn is not None:\n                conn.execute(act.get(\"sql\", \"\"))\n\n        elif op == \"cmake_build\":\n            build_artifacts = simulate_build_artifacts(act.get(\"build_options\", {}))\n\n    # ---------------- Validate expectations ----------------\n    exp = input_data.get(\"expectations\", {})\n    failures = []\n\n    exp_created = exp.get(\"created_db_driver_name_by_type\", {})\n    for t, expected_name in exp_created.items():\n        if created_db_driver_name_by_type.get(t) != expected_name:\n            failures.append(\"created_mismatch\")\n            break\n\n    exp_trace = exp.get(\"call_trace\", [])\n    if call_trace != exp_trace:\n        failures.append(\"trace_mismatch\")\n\n    exp_art = exp.get(\"build_artifacts\", {})\n    must_exist = set(exp_art.get(\"must_exist\", []))\n    must_not = set(exp_art.get(\"must_not_exist\", []))\n\n    if any(a not in build_artifacts for a in must_exist):\n        failures.append(\"missing_artifacts\")\n    if any(a in build_artifacts for a in must_not):\n        failures.append(\"forbidden_artifacts\")\n\n    ok = len(failures) == 0\n    return {\n        \"ok\": ok,\n        \"failures\": failures,\n        \"observed\": {\n            \"created_db_driver_name_by_type\": created_db_driver_name_by_type,\n            \"call_trace\": call_trace,\n            \"build_artifacts\": sorted(build_artifacts),\n        },\n    }\n",
+  "test_cases": [
+    {
+      "input": {
+        "actions": [
+          {
+            "op": "register_driver",
+            "type": "Db2",
+            "driver_name": "db2_cli"
+          },
+          {
+            "op": "create_db",
+            "type": "Db2"
+          },
+          {
+            "op": "db_connect",
+            "type": "Db2"
+          },
+          {
+            "op": "conn_prepare",
+            "type": "Db2",
+            "sql": "SELECT 1 FROM SYSIBM.SYSDUMMY1"
+          },
+          {
+            "op": "stmt_execute_query",
+            "type": "Db2"
+          },
+          {
+            "op": "cmake_build",
+            "build_options": {
+              "PolyDB_ENABLE_ORACLE": false,
+              "PolyDB_ENABLE_DB2": true,
+              "PolyDB_ENABLE_SYBASE": false
+            }
+          }
+        ],
+        "expectations": {
+          "created_db_driver_name_by_type": {
+            "Db2": "db2_cli"
+          },
+          "call_trace": [
+            {
+              "who": "db2_cli",
+              "method": "IDriver.connect",
+              "arg": "Db2"
+            },
+            {
+              "who": "db2_cli",
+              "method": "IConnection.prepare",
+              "arg": "SELECT 1 FROM SYSIBM.SYSDUMMY1"
+            },
+            {
+              "who": "db2_cli",
+              "method": "IPreparedStatement.execute_query",
+              "arg": null
+            }
+          ],
+          "build_artifacts": {
+            "must_exist": [
+              "PolyDB",
+              "PolyDB_db2"
+            ],
+            "must_not_exist": [
+              "PolyDB_oracle",
+              "PolyDB_sybase"
+            ]
+          }
+        }
+      },
+      "expected_output": {
+        "ok": true,
+        "failures": [],
+        "observed": {
+          "created_db_driver_name_by_type": {
+            "Db2": "db2_cli"
+          },
+          "call_trace": [
+            {
+              "who": "db2_cli",
+              "method": "IDriver.connect",
+              "arg": "Db2"
+            },
+            {
+              "who": "db2_cli",
+              "method": "IConnection.prepare",
+              "arg": "SELECT 1 FROM SYSIBM.SYSDUMMY1"
+            },
+            {
+              "who": "db2_cli",
+              "method": "IPreparedStatement.execute_query",
+              "arg": null
+            }
+          ],
+          "build_artifacts": [
+            "PolyDB",
+            "PolyDB_db2"
+          ]
+        }
+      }
+    },
+    {
+      "input": {
+        "actions": [
+          {
+            "op": "create_db",
+            "type": "Oracle"
+          },
+          {
+            "op": "cmake_build",
+            "build_options": {
+              "PolyDB_ENABLE_ORACLE": true,
+              "PolyDB_ENABLE_DB2": true,
+              "PolyDB_ENABLE_SYBASE": true
+            }
+          }
+        ],
+        "expectations": {
+          "created_db_driver_name_by_type": {
+            "Oracle": null
+          },
+          "call_trace": [],
+          "build_artifacts": {
+            "must_exist": [
+              "PolyDB",
+              "PolyDB_oracle",
+              "PolyDB_db2",
+              "PolyDB_sybase"
+            ],
+            "must_not_exist": []
+          }
+        }
+      },
+      "expected_output": {
+        "ok": true,
+        "failures": [],
+        "observed": {
+          "created_db_driver_name_by_type": {
+            "Oracle": null
+          },
+          "call_trace": [],
+          "build_artifacts": [
+            "PolyDB",
+            "PolyDB_db2",
+            "PolyDB_oracle",
+            "PolyDB_sybase"
+          ]
+        }
+      }
+    },
+    {
+      "input": {
+        "actions": [
+          {
+            "op": "register_driver",
+            "type": "Oracle",
+            "driver_name": "oracle_oci"
+          },
+          {
+            "op": "register_driver",
+            "type": "Db2",
+            "driver_name": "db2_cli"
+          },
+          {
+            "op": "create_db",
+            "type": "Oracle"
+          },
+          {
+            "op": "create_db",
+            "type": "Db2"
+          },
+          {
+            "op": "db_connect",
+            "type": "Oracle"
+          },
+          {
+            "op": "conn_prepare",
+            "type": "Oracle",
+            "sql": "UPDATE t SET x=1"
+          },
+          {
+            "op": "stmt_execute",
+            "type": "Oracle"
+          },
+          {
+            "op": "db_connect",
+            "type": "Db2"
+          },
+          {
+            "op": "conn_prepare",
+            "type": "Db2",
+            "sql": "SELECT * FROM cfg"
+          },
+          {
+            "op": "stmt_execute_query",
+            "type": "Db2"
+          },
+          {
+            "op": "cmake_build",
+            "build_options": {
+              "PolyDB_ENABLE_ORACLE": true,
+              "PolyDB_ENABLE_DB2": true,
+              "PolyDB_ENABLE_SYBASE": false
+            }
+          }
+        ],
+        "expectations": {
+          "created_db_driver_name_by_type": {
+            "Oracle": "oracle_oci",
+            "Db2": "db2_cli"
+          },
+          "call_trace": [
+            {
+              "who": "oracle_oci",
+              "method": "IDriver.connect",
+              "arg": "Oracle"
+            },
+            {
+              "who": "oracle_oci",
+              "method": "IConnection.prepare",
+              "arg": "UPDATE t SET x=1"
+            },
+            {
+              "who": "oracle_oci",
+              "method": "IPreparedStatement.execute",
+              "arg": null
+            },
+            {
+              "who": "db2_cli",
+              "method": "IDriver.connect",
+              "arg": "Db2"
+            },
+            {
+              "who": "db2_cli",
+              "method": "IConnection.prepare",
+              "arg": "SELECT * FROM cfg"
+            },
+            {
+              "who": "db2_cli",
+              "method": "IPreparedStatement.execute_query",
+              "arg": null
+            }
+          ],
+          "build_artifacts": {
+            "must_exist": [
+              "PolyDB",
+              "PolyDB_oracle",
+              "PolyDB_db2"
+            ],
+            "must_not_exist": [
+              "PolyDB_sybase"
+            ]
+          }
+        }
+      },
+      "expected_output": {
+        "ok": true,
+        "failures": [],
+        "observed": {
+          "created_db_driver_name_by_type": {
+            "Oracle": "oracle_oci",
+            "Db2": "db2_cli"
+          },
+          "call_trace": [
+            {
+              "who": "oracle_oci",
+              "method": "IDriver.connect",
+              "arg": "Oracle"
+            },
+            {
+              "who": "oracle_oci",
+              "method": "IConnection.prepare",
+              "arg": "UPDATE t SET x=1"
+            },
+            {
+              "who": "oracle_oci",
+              "method": "IPreparedStatement.execute",
+              "arg": null
+            },
+            {
+              "who": "db2_cli",
+              "method": "IDriver.connect",
+              "arg": "Db2"
+            },
+            {
+              "who": "db2_cli",
+              "method": "IConnection.prepare",
+              "arg": "SELECT * FROM cfg"
+            },
+            {
+              "who": "db2_cli",
+              "method": "IPreparedStatement.execute_query",
+              "arg": null
+            }
+          ],
+          "build_artifacts": [
+            "PolyDB",
+            "PolyDB_db2",
+            "PolyDB_oracle"
+          ]
+        }
+      }
+    },
+    {
+      "input": {
+        "actions": [
+          {
+            "op": "register_driver",
+            "type": "Sybase",
+            "driver_name": "sybase_ctlib"
+          },
+          {
+            "op": "register_driver",
+            "type": "Sybase",
+            "driver_name": "sybase_alt"
+          },
+          {
+            "op": "create_db",
+            "type": "Sybase"
+          },
+          {
+            "op": "db_connect",
+            "type": "Sybase"
+          },
+          {
+            "op": "conn_prepare",
+            "type": "Sybase",
+            "sql": "SELECT 42"
+          },
+          {
+            "op": "stmt_execute_query",
+            "type": "Sybase"
+          },
+          {
+            "op": "cmake_build",
+            "build_options": {
+              "PolyDB_ENABLE_ORACLE": false,
+              "PolyDB_ENABLE_DB2": false,
+              "PolyDB_ENABLE_SYBASE": true
+            }
+          }
+        ],
+        "expectations": {
+          "created_db_driver_name_by_type": {
+            "Sybase": "sybase_alt"
+          },
+          "call_trace": [
+            {
+              "who": "sybase_alt",
+              "method": "IDriver.connect",
+              "arg": "Sybase"
+            },
+            {
+              "who": "sybase_alt",
+              "method": "IConnection.prepare",
+              "arg": "SELECT 42"
+            },
+            {
+              "who": "sybase_alt",
+              "method": "IPreparedStatement.execute_query",
+              "arg": null
+            }
+          ],
+          "build_artifacts": {
+            "must_exist": [
+              "PolyDB",
+              "PolyDB_sybase"
+            ],
+            "must_not_exist": [
+              "PolyDB_oracle",
+              "PolyDB_db2"
+            ]
+          }
+        }
+      },
+      "expected_output": {
+        "ok": true,
+        "failures": [],
+        "observed": {
+          "created_db_driver_name_by_type": {
+            "Sybase": "sybase_alt"
+          },
+          "call_trace": [
+            {
+              "who": "sybase_alt",
+              "method": "IDriver.connect",
+              "arg": "Sybase"
+            },
+            {
+              "who": "sybase_alt",
+              "method": "IConnection.prepare",
+              "arg": "SELECT 42"
+            },
+            {
+              "who": "sybase_alt",
+              "method": "IPreparedStatement.execute_query",
+              "arg": null
+            }
+          ],
+          "build_artifacts": [
+            "PolyDB",
+            "PolyDB_sybase"
+          ]
+        }
+      }
+    },
+    {
+      "input": {
+        "actions": [
+          {
+            "op": "register_driver",
+            "type": "Oracle",
+            "driver_name": "oracle_oci"
+          },
+          {
+            "op": "create_db",
+            "type": "Oracle"
+          },
+          {
+            "op": "db_connect",
+            "type": "Oracle"
+          },
+          {
+            "op": "conn_prepare",
+            "type": "Oracle",
+            "sql": "DELETE FROM t WHERE id=1"
+          },
+          {
+            "op": "stmt_execute",
+            "type": "Oracle"
+          },
+          {
+            "op": "cmake_build",
+            "build_options": {}
+          }
+        ],
+        "expectations": {
+          "created_db_driver_name_by_type": {
+            "Oracle": "oracle_oci"
+          },
+          "call_trace": [
+            {
+              "who": "oracle_oci",
+              "method": "IDriver.connect",
+              "arg": "Oracle"
+            },
+            {
+              "who": "oracle_oci",
+              "method": "IConnection.prepare",
+              "arg": "DELETE FROM t WHERE id=1"
+            },
+            {
+              "who": "oracle_oci",
+              "method": "IPreparedStatement.execute",
+              "arg": null
+            }
+          ],
+          "build_artifacts": {
+            "must_exist": [
+              "PolyDB",
+              "PolyDB_oracle",
+              "PolyDB_db2",
+              "PolyDB_sybase"
+            ],
+            "must_not_exist": []
+          }
+        }
+      },
+      "expected_output": {
+        "ok": true,
+        "failures": [],
+        "observed": {
+          "created_db_driver_name_by_type": {
+            "Oracle": "oracle_oci"
+          },
+          "call_trace": [
+            {
+              "who": "oracle_oci",
+              "method": "IDriver.connect",
+              "arg": "Oracle"
+            },
+            {
+              "who": "oracle_oci",
+              "method": "IConnection.prepare",
+              "arg": "DELETE FROM t WHERE id=1"
+            },
+            {
+              "who": "oracle_oci",
+              "method": "IPreparedStatement.execute",
+              "arg": null
+            }
+          ],
+          "build_artifacts": [
+            "PolyDB",
+            "PolyDB_db2",
+            "PolyDB_oracle",
+            "PolyDB_sybase"
+          ]
+        }
+      }
+    },
+    {
+      "input": {
+        "actions": [
+          {
+            "op": "register_driver",
+            "type": "Db2",
+            "driver_name": "db2_cli"
+          },
+          {
+            "op": "create_db",
+            "type": "Db2"
+          },
+          {
+            "op": "db_connect",
+            "type": "Db2"
+          },
+          {
+            "op": "conn_prepare",
+            "type": "Db2",
+            "sql": ""
+          },
+          {
+            "op": "stmt_execute",
+            "type": "Db2"
+          },
+          {
+            "op": "cmake_build",
+            "build_options": {
+              "PolyDB_ENABLE_ORACLE": false,
+              "PolyDB_ENABLE_DB2": false,
+              "PolyDB_ENABLE_SYBASE": false
+            }
+          }
+        ],
+        "expectations": {
+          "created_db_driver_name_by_type": {
+            "Db2": "db2_cli"
+          },
+          "call_trace": [
+            {
+              "who": "db2_cli",
+              "method": "IDriver.connect",
+              "arg": "Db2"
+            },
+            {
+              "who": "db2_cli",
+              "method": "IConnection.prepare",
+              "arg": ""
+            },
+            {
+              "who": "db2_cli",
+              "method": "IPreparedStatement.execute",
+              "arg": null
+            }
+          ],
+          "build_artifacts": {
+            "must_exist": [
+              "PolyDB"
+            ],
+            "must_not_exist": [
+              "PolyDB_oracle",
+              "PolyDB_db2",
+              "PolyDB_sybase"
+            ]
+          }
+        }
+      },
+      "expected_output": {
+        "ok": true,
+        "failures": [],
+        "observed": {
+          "created_db_driver_name_by_type": {
+            "Db2": "db2_cli"
+          },
+          "call_trace": [
+            {
+              "who": "db2_cli",
+              "method": "IDriver.connect",
+              "arg": "Db2"
+            },
+            {
+              "who": "db2_cli",
+              "method": "IConnection.prepare",
+              "arg": ""
+            },
+            {
+              "who": "db2_cli",
+              "method": "IPreparedStatement.execute",
+              "arg": null
+            }
+          ],
+          "build_artifacts": [
+            "PolyDB"
+          ]
+        }
+      }
+    },
+    {
+      "input": {
+        "actions": [
+          {
+            "op": "register_driver",
+            "type": "Oracle",
+            "driver_name": "oracle_oci"
+          },
+          {
+            "op": "create_db",
+            "type": "Oracle"
+          },
+          {
+            "op": "create_db",
+            "type": "Sybase"
+          },
+          {
+            "op": "db_connect",
+            "type": "Oracle"
+          },
+          {
+            "op": "conn_prepare",
+            "type": "Oracle",
+            "sql": "SELECT :id"
+          },
+          {
+            "op": "stmt_execute_query",
+            "type": "Oracle"
+          },
+          {
+            "op": "cmake_build",
+            "build_options": {
+              "PolyDB_ENABLE_ORACLE": true,
+              "PolyDB_ENABLE_DB2": false,
+              "PolyDB_ENABLE_SYBASE": true
+            }
+          }
+        ],
+        "expectations": {
+          "created_db_driver_name_by_type": {
+            "Oracle": "oracle_oci",
+            "Sybase": null
+          },
+          "call_trace": [
+            {
+              "who": "oracle_oci",
+              "method": "IDriver.connect",
+              "arg": "Oracle"
+            },
+            {
+              "who": "oracle_oci",
+              "method": "IConnection.prepare",
+              "arg": "SELECT :id"
+            },
+            {
+              "who": "oracle_oci",
+              "method": "IPreparedStatement.execute_query",
+              "arg": null
+            }
+          ],
+          "build_artifacts": {
+            "must_exist": [
+              "PolyDB",
+              "PolyDB_oracle",
+              "PolyDB_sybase"
+            ],
+            "must_not_exist": [
+              "PolyDB_db2"
+            ]
+          }
+        }
+      },
+      "expected_output": {
+        "ok": true,
+        "failures": [],
+        "observed": {
+          "created_db_driver_name_by_type": {
+            "Oracle": "oracle_oci",
+            "Sybase": null
+          },
+          "call_trace": [
+            {
+              "who": "oracle_oci",
+              "method": "IDriver.connect",
+              "arg": "Oracle"
+            },
+            {
+              "who": "oracle_oci",
+              "method": "IConnection.prepare",
+              "arg": "SELECT :id"
+            },
+            {
+              "who": "oracle_oci",
+              "method": "IPreparedStatement.execute_query",
+              "arg": null
+            }
+          ],
+          "build_artifacts": [
+            "PolyDB",
+            "PolyDB_oracle",
+            "PolyDB_sybase"
+          ]
+        }
+      }
+    },
+    {
+      "input": {
+        "actions": [
+          {
+            "op": "register_driver",
+            "type": "Db2",
+            "driver_name": "db2_cli"
+          },
+          {
+            "op": "register_driver",
+            "type": "Oracle",
+            "driver_name": "oracle_oci"
+          },
+          {
+            "op": "create_db",
+            "type": "Db2"
+          },
+          {
+            "op": "db_connect",
+            "type": "Db2"
+          },
+          {
+            "op": "conn_prepare",
+            "type": "Db2",
+            "sql": "SELECT 1"
+          },
+          {
+            "op": "stmt_execute_query",
+            "type": "Db2"
+          },
+          {
+            "op": "cmake_build",
+            "build_options": {
+              "PolyDB_ENABLE_ORACLE": false,
+              "PolyDB_ENABLE_DB2": true,
+              "PolyDB_ENABLE_SYBASE": true
+            }
+          }
+        ],
+        "expectations": {
+          "created_db_driver_name_by_type": {
+            "Db2": "db2_cli"
+          },
+          "call_trace": [
+            {
+              "who": "db2_cli",
+              "method": "IDriver.connect",
+              "arg": "Db2"
+            },
+            {
+              "who": "db2_cli",
+              "method": "IConnection.prepare",
+              "arg": "SELECT 1"
+            },
+            {
+              "who": "db2_cli",
+              "method": "IPreparedStatement.execute_query",
+              "arg": null
+            }
+          ],
+          "build_artifacts": {
+            "must_exist": [
+              "PolyDB",
+              "PolyDB_db2",
+              "PolyDB_sybase"
+            ],
+            "must_not_exist": [
+              "PolyDB_oracle"
+            ]
+          }
+        }
+      },
+      "expected_output": {
+        "ok": true,
+        "failures": [],
+        "observed": {
+          "created_db_driver_name_by_type": {
+            "Db2": "db2_cli"
+          },
+          "call_trace": [
+            {
+              "who": "db2_cli",
+              "method": "IDriver.connect",
+              "arg": "Db2"
+            },
+            {
+              "who": "db2_cli",
+              "method": "IConnection.prepare",
+              "arg": "SELECT 1"
+            },
+            {
+              "who": "db2_cli",
+              "method": "IPreparedStatement.execute_query",
+              "arg": null
+            }
+          ],
+          "build_artifacts": [
+            "PolyDB",
+            "PolyDB_db2",
+            "PolyDB_sybase"
+          ]
+        }
+      }
+    }
+  ],
+  "timeout_seconds": 120
+}

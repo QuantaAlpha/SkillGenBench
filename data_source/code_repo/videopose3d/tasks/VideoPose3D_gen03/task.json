@@ -1,0 +1,14 @@
+{
+  "task_id": "VideoPose3D_gen03",
+  "source": "code_repo",
+  "repo_name": "VideoPose3D",
+  "repo_slug": "videopose3d",
+  "collection_slug": "videopose3d",
+  "skill_scope": "task",
+  "available_modes": [
+    "good_skill"
+  ],
+  "submission_kind": "script",
+  "submission_target_file": "",
+  "expected_output_file": "pose3d_candidate_007_h36m.json",
+}

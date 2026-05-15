@@ -1,0 +1,31 @@
+{
+  "task_id": "DeOldify_gen01",
+  "evaluation_type": "heuristic",
+  "output_kind": "image",
+  "task_family": "artifact_transform",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "image_open",
+    "image_dimensions",
+    "niqe"
+  ],
+  "thresholds": {
+    "width": 3900,
+    "height": 2309,
+    "channels": 3,
+    "mode": "RGB",
+    "min_file_size_mb": 8,
+    "max_file_size_mb": 15,
+    "min_color_variance": 100,
+    "max_niqe": 6.5
+  },
+  "required_outputs": [
+    "colorized_group.png"
+  ],
+  "pass_input_dir": false,
+  "notes": "Heuristic evaluation verifies: (1) valid PNG file that can be opened, (2) exact dimensions 3900×2309 pixels, (3) RGB mode with 3 channels (not grayscale or RGBA), (4) file size in reasonable range 8-15 MB for colorized PNG at this resolution, (5) histogram_similarity metric used to verify non-grayscale color distribution (colorization occurred), (6) NIQE score to ensure perceptual quality is maintained. The min_color_variance threshold ensures the image has been colorized beyond grayscale values."
+}

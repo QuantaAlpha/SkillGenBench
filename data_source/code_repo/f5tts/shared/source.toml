@@ -1,0 +1,6 @@
+[source]
+source = "code_repo"
+repo_name = "F5TTS"
+repo_slug = "f5tts"
+collection_slug = "f5tts"
+skill_scope = "task"

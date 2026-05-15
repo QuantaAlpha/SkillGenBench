@@ -1,0 +1,14 @@
+{
+  "task_id": "TransparentBackground_gtb02",
+  "source": "code_repo",
+  "repo_name": "TransparentBackground",
+  "repo_slug": "transparentbackground",
+  "collection_slug": "transparentbackground",
+  "skill_scope": "task",
+  "available_modes": [
+    "good_skill"
+  ],
+  "submission_kind": "script",
+  "submission_target_file": "",
+  "expected_output_file": "green_screen.jpg",
+}

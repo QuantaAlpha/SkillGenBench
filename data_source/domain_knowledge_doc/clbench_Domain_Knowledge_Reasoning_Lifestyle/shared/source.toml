@@ -1,0 +1,6 @@
+[source]
+source = "domain_knowledge_doc"
+repo_name = "Domain_Knowledge_Reasoning_Lifestyle"
+repo_slug = "domain-knowledge-reasoning-lifestyle"
+collection_slug = "clbench_Domain_Knowledge_Reasoning_Lifestyle"
+skill_scope = "task"

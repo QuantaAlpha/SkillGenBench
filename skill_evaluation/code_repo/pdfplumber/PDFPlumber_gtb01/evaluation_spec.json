@@ -1,0 +1,24 @@
+{
+  "task_id": "PDFPlumber_gtb01",
+  "evaluation_type": "groundtruth",
+  "output_kind": "text",
+  "task_family": "extraction",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/PDFPlumber_01/gt.txt",
+  "reference_type": "exact",
+  "reference_strategy": "existing_groundtruth",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "text_nonempty",
+    "normalized_exact_match"
+  ],
+  "thresholds": {
+    "text_nonempty": 1,
+    "normalized_exact_match": 1.0
+  },
+  "required_outputs": [
+    "first_page_text.txt"
+  ],
+  "pass_input_dir": false,
+  "notes": "Extracts text from page 1 of a PDF using PDFPlumber. Ground truth file exists at groundtruth/PDFPlumber_01/gt.txt. Evaluation requires exact match after normalization (whitespace/case handling)."
+}

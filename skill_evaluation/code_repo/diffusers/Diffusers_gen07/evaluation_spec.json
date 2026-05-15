@@ -1,0 +1,28 @@
+{
+  "task_id": "Diffusers_gen07",
+  "evaluation_type": "heuristic",
+  "output_kind": "image",
+  "task_family": "artifact_generation",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "image_open",
+    "image_dimensions",
+    "niqe"
+  ],
+  "thresholds": {
+    "width": 2048,
+    "height": 2048,
+    "channels": 3,
+    "mode": "RGB",
+    "niqe_max": 6.5
+  },
+  "required_outputs": [
+    "upscaled_output.png"
+  ],
+  "pass_input_dir": false,
+  "notes": "Heuristic evaluation for diffusion-based 4x super-resolution (512x512 to 2048x2048). Validates: (1) valid PNG output, (2) exact dimensions 2048x2048, (3) RGB color mode, (4) perceptual quality via NIQE score. NIQE threshold set to ensure enhanced detail characteristic of diffusion super-resolution rather than degraded/blurred output. Lower NIQE scores indicate better perceptual quality; threshold of 6.5 allows for diffusion artifacts while rejecting severe quality collapse."
+}

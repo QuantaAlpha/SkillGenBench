@@ -1,0 +1,25 @@
+{
+  "task_id": "SuperResolution_gtb02",
+  "evaluation_type": "groundtruth",
+  "output_kind": "image",
+  "task_family": "artifact_transform",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/SuperResolution_02/gt.jpg",
+  "reference_type": "exact",
+  "reference_strategy": "existing_groundtruth",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "image_open",
+    "ssim",
+    "psnr"
+  ],
+  "thresholds": {
+    "ssim": 0.85,
+    "psnr": 25.0
+  },
+  "required_outputs": [
+    "super_resolved.jpg"
+  ],
+  "pass_input_dir": false,
+  "notes": "Super-resolution task with existing ground truth reference. SSIM and PSNR thresholds set to allow for minor variations in upscaling algorithms while ensuring high quality output."
+}

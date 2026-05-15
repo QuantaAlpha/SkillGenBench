@@ -1,0 +1,23 @@
+{
+  "task_id": "InvisibleWatermark_gtb03",
+  "evaluation_type": "groundtruth",
+  "output_kind": "text",
+  "task_family": "extraction",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/InvisibleWatermark_03/gt.txt",
+  "reference_type": "exact",
+  "reference_strategy": "existing_groundtruth",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "text_nonempty",
+    "normalized_exact_match"
+  ],
+  "thresholds": {
+    "normalized_exact_match": 1.0
+  },
+  "required_outputs": [
+    "decoded_watermark.txt"
+  ],
+  "pass_input_dir": false,
+  "notes": "Task decodes a blind watermark from an image using InvisibleWatermark library. The groundtruth reference should be a text file containing the expected watermark string. The reference_relpath has been corrected from gt.png to gt.txt since the output is text content, not an image. The threshold for watermark parameter from task_info.yaml appears to be the expected watermark value itself, which should be stored in the groundtruth text file."
+}

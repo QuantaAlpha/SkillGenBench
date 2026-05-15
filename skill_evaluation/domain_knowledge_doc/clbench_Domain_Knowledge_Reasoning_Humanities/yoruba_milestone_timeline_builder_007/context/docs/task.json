@@ -1,0 +1,49 @@
+{
+  "task_id": "yoruba_milestone_timeline_builder_007",
+  "type": "doc_logic_event_ordering",
+  "question": "Implement `solve(input_data)` as a **Yoruba Modern-History Milestone Extractor**.\n\nYou are given short narrative sentences (possibly shuffled, incomplete, duplicated, and with unrelated noise). Your job is to detect which canonical milestones are mentioned and output them in the document-defined historical order.\n\nINPUT (dict)\n- `sentences`: list[str] — narrative sentences.\n- `include_unknown`: bool —\n  - If `true`: include any detected milestone even if it has no explicit year.\n  - If `false`: include milestones only if the timeline is *anchored* by an explicit year milestone present in the input; when anchored, include all detected milestones that occur **at or before** that explicit-year milestone in the document’s order.\n\nOUTPUT (dict)\n- `timeline`: list[str] — ordered list of canonical milestone ids (strings only), sorted by the document’s fixed order (not by input order).\n- `year_by_id`: dict[str,int] — only include entries for milestones that have an explicit year in the document and are present in `timeline`.\n- `missing`: list[str] — canonical milestone ids not detected in the input.\n- `constraints_ok`: bool — whether the produced `timeline` respects the document constraints.\n\nCANONICAL MILESTONE IDS (fixed set)\n- `sokoto_invasion`\n- `ilorin_fall`\n- `oyo_ile_destroyed`\n- `retreat_to_present_oyo`\n- `yoruba_defense_ibadan_ijebu`\n- `civil_war`\n- `lagos_intervention`\n- `protectorate_1893`\n\nDOCUMENT RULES (must be encoded in the solver)\n- The document’s modern-history section defines a single fixed relative order over the canonical milestones.\n- There is exactly one milestone with an explicit year in the document; do not invent any other years.\n- Constraint rules:\n  - `retreat_to_present_oyo` must occur after `oyo_ile_destroyed`.\n  - `protectorate_1893` must occur after `civil_war` and after `lagos_intervention`.\n- Detection is cue-based: treat minor spelling/diacritic differences as equivalent.\n- If multiple sentences mention the same milestone, it still appears only once in `timeline`.\n- Duplicated sentences must not create duplicates in `timeline`.\n\nNOTES\n- The input may contain unrelated sentences; ignore them.\n- Keep all output strings short and from the closed set above.\n- Ordering must follow the document’s order even if the input sentences are shuffled.\n",
+  "expected_output": {
+    "format": "dict",
+    "key_results": {
+      "timeline": "list[str] canonical ids in order",
+      "year_by_id": "dict of explicit-year milestones present",
+      "missing": "list[str] missing canonical ids",
+      "constraints_ok": "boolean"
+    }
+  },
+  "info_locations": [
+    {
+      "name": "Modern history section",
+      "location": "Document > Modern history",
+      "description": "Defines the canonical milestone set, their fixed order, and the single explicit year milestone."
+    },
+    {
+      "name": "Oyo Empire section",
+      "location": "Document > Oyo Empire",
+      "description": "Contains plausible noise sentences (e.g., Dahomey) that should be ignored by the extractor."
+    }
+  ],
+  "domain_knowledge_needed": [
+    {
+      "knowledge": "Rule-based milestone detection using document-specific cues and entities",
+      "in_document": true
+    },
+    {
+      "knowledge": "Ordering events by a fixed document-defined sequence and validating constraints",
+      "in_document": true
+    }
+  ],
+  "reasoning_steps": [
+    "Normalize sentences (case/diacritics) and detect which canonical milestones are mentioned via document-specific cues.",
+    "Deduplicate detected milestones.",
+    "If include_unknown is false, require the explicit-year milestone to be present; otherwise return an empty timeline.",
+    "Order detected milestones by the document’s fixed order.",
+    "Emit year_by_id only for the explicit-year milestone when present.",
+    "Compute missing and constraints_ok."
+  ],
+  "computation_chain_length": 5,
+  "anti_contamination": {
+    "why_not_pretrain": "The solver must follow the document’s specific canonical milestone taxonomy, fixed ordering, and the single explicit-year milestone; generic history knowledge is insufficient.",
+    "why_skill_helps": "Requires robust normalization, cue-based extraction under noise, and constraint-checked ordering."
+  }
+}

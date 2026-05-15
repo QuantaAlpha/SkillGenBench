@@ -1,0 +1,14 @@
+{
+  "task_id": "SoundFile_gen01",
+  "source": "code_repo",
+  "repo_name": "SoundFile",
+  "repo_slug": "soundfile",
+  "collection_slug": "soundfile",
+  "skill_scope": "task",
+  "available_modes": [
+    "good_skill"
+  ],
+  "submission_kind": "script",
+  "submission_target_file": "",
+  "expected_output_file": "segment.wav",
+}

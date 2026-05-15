@@ -1,0 +1,6 @@
+taskid: StyleTransfer_gtb03
+result: test_results/StyleTransfer_gtb03/results.jsonl
+output_dir: output/StyleTransfer_gtb03/
+groundtruth:
+test_script: test_scripts/StyleTransfer_gtb03/test_script.py
+multi_output: false

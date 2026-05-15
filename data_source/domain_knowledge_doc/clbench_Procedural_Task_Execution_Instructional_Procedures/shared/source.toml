@@ -1,0 +1,6 @@
+[source]
+source = "domain_knowledge_doc"
+repo_name = "Procedural_Task_Execution_Instructional_Procedures"
+repo_slug = "procedural-task-execution-instructional-procedures"
+collection_slug = "clbench_Procedural_Task_Execution_Instructional_Procedures"
+skill_scope = "task"

@@ -1,0 +1,25 @@
+{
+  "task_id": "Librosa_gen03",
+  "evaluation_type": "reference",
+  "output_kind": "json",
+  "task_family": "detection_or_classification",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/Librosa_gen03/onsets_reference.json",
+  "reference_type": "json",
+  "reference_strategy": "onset_detection_reference",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "json_parse",
+    "json_exact_match"
+  ],
+  "thresholds": {
+    "min_match_ratio": 0.8,
+    "temporal_tolerance_seconds": 0.05,
+    "decimal_places": 3
+  },
+  "required_outputs": [
+    "onsets.json"
+  ],
+  "pass_input_dir": false,
+  "notes": "Reference-based evaluation comparing detected onset timestamps against a reference computed using Librosa's standard onset detection. Validates JSON structure (single array of floats), ascending order, 3 decimal places, and temporal matching with 0.05s tolerance requiring 80% match ratio. The reference represents expected onset times from the audio material using consistent Librosa parameters."
+}

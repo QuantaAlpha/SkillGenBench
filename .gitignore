@@ -1,0 +1,36 @@
+# Runtime artifacts
+results/
+generated_skills/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+repos/
+
+# Credentials
+API_Key.py
+
+# Local logs
+*.log
+
+# Ignore contents of large generated folders but keep directories
+/documents_cleaned/*
+!/documents_cleaned/
+/documents_raw/*
+!/documents_raw/
+
+# Local browser assets
+/view/code_repo_task_browser_assets/
+
+# Downloaded remote task bundles
+/repo_tasks_remote/
+/data_remote/
+
+# Local temporary workspace
+/tmp/
+
+# macOS Finder metadata
+.DS_Store
+skill_evaluation/domain_knowledge_doc/benchmark_v1/

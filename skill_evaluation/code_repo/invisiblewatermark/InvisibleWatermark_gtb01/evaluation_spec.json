@@ -1,0 +1,26 @@
+{
+  "task_id": "InvisibleWatermark_gtb01",
+  "evaluation_type": "groundtruth",
+  "output_kind": "image",
+  "task_family": "artifact_transform",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/InvisibleWatermark_01/gt.png",
+  "reference_type": "exact",
+  "reference_strategy": "existing_groundtruth",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "image_open",
+    "ssim",
+    "psnr"
+  ],
+  "thresholds": {
+    "ssim": 0.95,
+    "psnr": 35.0,
+    "decoded_payload": "GitTaskBench2024"
+  },
+  "required_outputs": [
+    "watermarked_image.png"
+  ],
+  "pass_input_dir": false,
+  "notes": "Invisible watermark embedding task using dwtDct method. The groundtruth reference exists and should be used for pixel-level comparison. Additionally, the watermark payload 'GitTaskBench2024' should be verifiable by decoding the watermarked image. High SSIM/PSNR thresholds ensure the watermark is truly invisible while decoded_payload_match verifies correct embedding."
+}

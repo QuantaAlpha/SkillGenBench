@@ -1,0 +1,12 @@
+{
+  "task_id": "final_reviewer_decision_console_009",
+  "source": "domain_knowledge_doc",
+  "repo_name": "Rule_System_Application_Legal_Regulatory",
+  "repo_slug": "rule-system-application-legal-regulatory",
+  "collection_slug": "clbench_Rule_System_Application_Legal_Regulatory",
+  "skill_scope": "task",
+  "skill_supported": true,
+  "submission_kind": "agent_output",
+  "submission_target_file": "agent_output.py",
+  "expected_output_file": "",
+}

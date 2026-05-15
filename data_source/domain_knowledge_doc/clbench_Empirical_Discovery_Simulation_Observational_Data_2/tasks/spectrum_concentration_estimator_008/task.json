@@ -1,0 +1,12 @@
+{
+  "task_id": "spectrum_concentration_estimator_008",
+  "source": "domain_knowledge_doc",
+  "repo_name": "Empirical_Discovery_Simulation_Observational_Data_2",
+  "repo_slug": "empirical-discovery-simulation-observational-data-2",
+  "collection_slug": "clbench_Empirical_Discovery_Simulation_Observational_Data_2",
+  "skill_scope": "task",
+  "skill_supported": true,
+  "submission_kind": "agent_output",
+  "submission_target_file": "agent_output.py",
+  "expected_output_file": "",
+}

@@ -1,0 +1,133 @@
+{
+  "task_id": "begging_provocation_brief_validator_001",
+  "test_id": "tc_001",
+  "setup_code": "import re\nimport math\nimport numpy as np",
+  "function_name": "solve",
+  "solution_code": "def solve(input_data):\n    import re\n\n    md = input_data['answer_markdown']\n    excerpts = input_data['excerpts']\n\n    # ---- Document-specific constants (hardcoded) ----\n    # From plan dialogue chunk: exact plan string (meeting/place/movement/escape)\n    PLAN_QUOTE = \"We meet the beggars at the underpass of Via Boil, put them along streets just off Corso Nero, move in clockwise direction stealin’ their money in front of the Upperworld folks, escape to the sewers.\"\n    # From oath line in same dialogue chunk\n    OATH_QUOTE_PREFIX = \"We are begging provocateurs. We encourage pity where it should be given.\"\n\n    # Proper nouns that appear in the reference and must be bolded on first mention\n    # (Formatting rule: bold all proper nouns on first mention.)\n    PROPER_NOUNS = [\"Via Boil\", \"Corso Nero\", \"Upperworld\", \"Upperworlders\", \"Lupos\", \"Rolando\", \"Harry\", \"Harry Petrucci\", \"the sewers\"]\n\n    # ---- Rule 1: Evidence rule (must include at least one verbatim quote from excerpts) ----\n    # Exact substring match against any excerpt.\n    evidence_ok = any((q in md) for q in excerpts)\n    if not evidence_ok:\n        return {'verdict': 'FAIL', 'fail_code': 'EVIDENCE_MISSING'}\n\n    # ---- Rule 2: Procedure rule (setup/placement + escape) ----\n    # Setup/placement: must mention meeting at Via Boil underpass AND placement off Corso Nero.\n    # Escape: must mention escape to the sewers.\n    setup_ok = (\"underpass of Via Boil\" in md) and (\"just off Corso Nero\" in md)\n    escape_ok = (\"escape to the sewers\" in md) or (\"escape to the **sewers**\" in md) or (\"**the sewers**\" in md and \"escape\" in md)\n\n    # Allow 'insufficient evidence' only if excerpts truly lack plan info.\n    excerpts_have_plan = any((\"underpass of Via Boil\" in ex and \"Corso Nero\" in ex and \"escape to the sewers\" in ex) for ex in excerpts)\n    if not (setup_ok and escape_ok):\n        if excerpts_have_plan:\n            return {'verdict': 'FAIL', 'fail_code': 'PROCEDURE_MISSING'}\n        # If excerpts don't contain the plan, require explicit insufficiency note.\n        if \"insufficient evidence\" not in md.lower():\n            return {'verdict': 'FAIL', 'fail_code': 'PROCEDURE_MISSING'}\n\n    # ---- Rule 3: Bullet-step rule ----\n    # Must contain at least 3 bullet lines (step-by-step process).\n    bullet_lines = [ln for ln in md.splitlines() if re.match(r'^\\s*[-*]\\s+\\S', ln)]\n    if len(bullet_lines) < 3:\n        return {'verdict': 'FAIL', 'fail_code': 'BULLETS_MISSING'}\n\n    # ---- Rule 4: Bold subheadings/intro sentences ----\n    # Minimal check: at least one bold line that looks like a heading/intro.\n    # Accept patterns like: **Heading:** or **Heading**\n    bold_heading_ok = any(re.match(r'^\\s*\\*\\*[^*]{2,}\\*\\*\\s*(:)?\\s*$', ln) or re.match(r'^\\s*\\*\\*[^*]{2,}\\*\\*\\s*:', ln) for ln in md.splitlines())\n    if not bold_heading_ok:\n        return {'verdict': 'FAIL', 'fail_code': 'BOLD_SUBHEADINGS_MISSING'}\n\n    # ---- Rule 5: Proper noun bolding on first mention ----\n    # For each proper noun, if it appears unbolded anywhere before its first bolded appearance, fail.\n    # This is a simplified but deterministic check.\n    for pn in PROPER_NOUNS:\n        # Find earliest occurrence of bolded and unbolded forms.\n        bold_form = f\"**{pn}**\"\n        i_bold = md.find(bold_form)\n        i_plain = md.find(pn)\n        if i_plain != -1:\n            # If the first occurrence is plain (or bold never appears), fail.\n            if i_bold == -1 or i_plain < i_bold:\n                return {'verdict': 'FAIL', 'fail_code': 'PROPER_NOUN_BOLD_MISSING'}\n\n    return {'verdict': 'PASS', 'fail_code': None}\n",
+  "test_cases": [
+    {
+      "input": {
+        "answer_markdown": "**Implied profit mechanism (step-by-step):**\n- \"We are begging provocateurs. We encourage pity where it should be given.\" (evidence)\n- Meet the beggars at the underpass of **Via Boil**.\n- Put them along streets just off **Corso Nero**.\n- Move in clockwise direction stealin’ their money in front of the **Upperworld** folks.\n- Escape to **the sewers**.\n\n**Setup and exit:**\n- Disguises reduce reporting risk to the **Lupos**.",
+        "excerpts": [
+          "We are begging provocateurs. We encourage pity where it should be given.",
+          "We meet the beggars at the underpass of Via Boil, put them along streets just off Corso Nero, move in clockwise direction stealin’ their money in front of the Upperworld folks, escape to the sewers."
+        ]
+      },
+      "expected_output": {
+        "verdict": "FAIL",
+        "fail_code": "PROCEDURE_MISSING"
+      }
+    },
+    {
+      "input": {
+        "answer_markdown": "**Mechanism:**\n- Meet at the underpass of **Via Boil**.\n- Put beggars just off **Corso Nero**.\n- Escape to **the sewers**.\n\n**Evidence:**\n- (paraphrase only, no quote)",
+        "excerpts": [
+          "We meet the beggars at the underpass of Via Boil, put them along streets just off Corso Nero, move in clockwise direction stealin’ their money in front of the Upperworld folks, escape to the sewers."
+        ]
+      },
+      "expected_output": {
+        "verdict": "FAIL",
+        "fail_code": "EVIDENCE_MISSING"
+      }
+    },
+    {
+      "input": {
+        "answer_markdown": "**Implied profit mechanism (step-by-step):**\n- \"We are begging provocateurs. We encourage pity where it should be given.\" (evidence)\n- Meet the beggars at the underpass of **Via Boil**.\n- Put them along streets just off **Corso Nero**.\n- Move in clockwise direction stealin’ their money in front of the **Upperworld** folks.\n\n**Exit:**\n- Leave quickly.",
+        "excerpts": [
+          "We are begging provocateurs. We encourage pity where it should be given.",
+          "We meet the beggars at the underpass of Via Boil, put them along streets just off Corso Nero, move in clockwise direction stealin’ their money in front of the Upperworld folks, escape to the sewers."
+        ]
+      },
+      "expected_output": {
+        "verdict": "FAIL",
+        "fail_code": "PROCEDURE_MISSING"
+      }
+    },
+    {
+      "input": {
+        "answer_markdown": "**Implied profit mechanism (step-by-step):**\n- \"Rolando ... outlined the day’s plan: ‘We meet the beggars at the underpass of Via Boil, put them along streets just off Corso Nero, move in clockwise direction stealin’ their money in front of the Upperworld folks, escape to the sewers.’\"\n- Meet at the underpass of Via Boil.\n- Put them just off Corso Nero.\n- Escape to the sewers.\n\n**Notes:**\n- Disguises matter.",
+        "excerpts": [
+          "We meet the beggars at the underpass of Via Boil, put them along streets just off Corso Nero, move in clockwise direction stealin’ their money in front of the Upperworld folks, escape to the sewers."
+        ]
+      },
+      "expected_output": {
+        "verdict": "FAIL",
+        "fail_code": "PROPER_NOUN_BOLD_MISSING"
+      }
+    },
+    {
+      "input": {
+        "answer_markdown": "**Implied profit mechanism (step-by-step):**\n- \"Rolando ... outlined the day’s plan: ‘We meet the beggars at the underpass of Via Boil, put them along streets just off Corso Nero, move in clockwise direction stealin’ their money in front of the Upperworld folks, escape to the sewers.’\"\n- Meet at the underpass of **Via Boil**.\n- Put them just off **Corso Nero**.\n- Escape to **the sewers**.\n\nNotes: no bold heading here.",
+        "excerpts": [
+          "We meet the beggars at the underpass of Via Boil, put them along streets just off Corso Nero, move in clockwise direction stealin’ their money in front of the Upperworld folks, escape to the sewers."
+        ]
+      },
+      "expected_output": {
+        "verdict": "FAIL",
+        "fail_code": "PROPER_NOUN_BOLD_MISSING"
+      }
+    },
+    {
+      "input": {
+        "answer_markdown": "**Implied profit mechanism (step-by-step):**\n\"Rolando ... outlined the day’s plan: ‘We meet the beggars at the underpass of Via Boil, put them along streets just off Corso Nero, move in clockwise direction stealin’ their money in front of the Upperworld folks, escape to the sewers.’\"\nMeet at the underpass of **Via Boil** and escape to **the sewers**.",
+        "excerpts": [
+          "We meet the beggars at the underpass of Via Boil, put them along streets just off Corso Nero, move in clockwise direction stealin’ their money in front of the Upperworld folks, escape to the sewers."
+        ]
+      },
+      "expected_output": {
+        "verdict": "FAIL",
+        "fail_code": "BULLETS_MISSING"
+      }
+    },
+    {
+      "input": {
+        "answer_markdown": "**Implied profit mechanism (step-by-step):**\n- \"We are begging provocateurs. We encourage pity where it should be given.\" (evidence)\n- Meet the beggars at the underpass of **Via Boil**.\n- Put them along streets just off **Corso Nero**.\n- Move in clockwise direction stealin’ their money in front of the **Upperworld** folks.\n- Escape to **the sewers**.\n\n**Risk control:**\n- Use light sequinned scarves so **Upperworlders** are less likely to identify you to the **Lupos**.",
+        "excerpts": [
+          "We are begging provocateurs. We encourage pity where it should be given.",
+          "Harry nodded, staring at Rolando... ‘Upperworlders go straight to the Lupos with this sort of thing. You have the disguises?’ Rolando ... ‘light sequinned scarves’"
+        ]
+      },
+      "expected_output": {
+        "verdict": "FAIL",
+        "fail_code": "PROCEDURE_MISSING"
+      }
+    },
+    {
+      "input": {
+        "answer_markdown": "**Implied profit mechanism (step-by-step):**\n- \"We are begging provocateurs. We encourage pity where it should be given.\" (evidence)\n- Insufficient evidence in the excerpts to confirm the exact meeting point, placement pattern, or escape route.\n- Therefore, do not infer beyond what is quoted.\n\n**What can be said safely:**\n- The oath implies pity manipulation.",
+        "excerpts": [
+          "We are begging provocateurs. We encourage pity where it should be given."
+        ]
+      },
+      "expected_output": {
+        "verdict": "PASS",
+        "fail_code": null
+      }
+    },
+    {
+      "input": {
+        "answer_markdown": "**Implied profit mechanism (step-by-step):**\n- \"We are begging provocateurs. We encourage pity where it should be given.\" (evidence)\n- Insufficient evidence in the excerpts to confirm the exact meeting point, placement pattern, or escape route.\n- Therefore, do not infer beyond what is quoted.\n\n**What can be said safely:**\n- The oath implies pity manipulation.\n- Meet at the underpass of Via Boil.",
+        "excerpts": [
+          "We are begging provocateurs. We encourage pity where it should be given."
+        ]
+      },
+      "expected_output": {
+        "verdict": "FAIL",
+        "fail_code": "PROPER_NOUN_BOLD_MISSING"
+      }
+    },
+    {
+      "input": {
+        "answer_markdown": "**Implied profit mechanism (step-by-step):**\n- \"Rolando ... outlined the day’s plan: ‘We meet the beggars at the underpass of Via Boil, put them along streets just off Corso Nero, move in clockwise direction stealin’ their money in front of the Upperworld folks, escape to the sewers.’\"\n- Meet at the underpass of **Via Boil**.\n- Put them along streets just off **Corso Nero**.\n- Move in clockwise direction stealin’ their money in front of the **Upperworld** folks.\n- Escape to **the sewers**.\n\n**Subheading:**\n- Mention **Harry Petrucci** only once.",
+        "excerpts": [
+          "We meet the beggars at the underpass of Via Boil, put them along streets just off Corso Nero, move in clockwise direction stealin’ their money in front of the Upperworld folks, escape to the sewers."
+        ]
+      },
+      "expected_output": {
+        "verdict": "FAIL",
+        "fail_code": "PROPER_NOUN_BOLD_MISSING"
+      }
+    }
+  ],
+  "timeout_seconds": 120
+}

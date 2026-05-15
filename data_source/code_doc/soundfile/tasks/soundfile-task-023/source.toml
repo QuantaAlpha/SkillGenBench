@@ -1,0 +1,6 @@
+[source]
+source = "code_doc"
+repo_name = "soundfile"
+repo_slug = "soundfile"
+collection_slug = "soundfile"
+skill_scope = "task"

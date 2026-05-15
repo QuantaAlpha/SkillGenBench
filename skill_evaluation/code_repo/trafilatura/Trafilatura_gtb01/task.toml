@@ -1,0 +1,42 @@
+[task]
+task_id = "Trafilatura_gtb01"
+source = "code_repo"
+repo_name = "Trafilatura"
+repo_slug = "trafilatura"
+collection_slug = "trafilatura"
+status = "enabled"
+status_reason = ""
+
+[runtime]
+docker_image = "light"
+needs_reference_repo = false
+reference_repo_name = ""
+
+[submission]
+kind = "script"
+target_file = ""
+
+[expected]
+output_file = "article_text.txt"
+
+[context]
+input_dir = "context/input"
+docs_dir = "context/docs"
+groundtruth_dir = "context/groundtruth"
+
+[validation]
+tests_dir = "tests"
+runner = "tests/test.sh"
+expects_ctrf = true
+expects_reward = true
+
+[evaluation]
+type = "groundtruth"
+output_kind = "text"
+reference_mode = "single_file"
+reference_relpath = "groundtruth/Trafilatura_01/gt.txt"
+
+[skill]
+scope = "task"
+default_method = "origin_good_skill"
+skill_supported = true

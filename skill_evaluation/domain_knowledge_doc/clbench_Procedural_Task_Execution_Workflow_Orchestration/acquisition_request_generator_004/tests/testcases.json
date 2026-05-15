@@ -1,0 +1,531 @@
+{
+  "task_id": "acquisition_request_generator_004",
+  "test_id": "tc_004",
+  "setup_code": "import math\nimport numpy as np\nfrom datetime import date, timedelta",
+  "function_name": "solve",
+  "solution_code": "def solve(input_data):\n    \"\"\"Acquisition Request Generator with Negotiation Essentials.\n\n    Document-specific constants are hardcoded here.\n    \"\"\"\n    from datetime import date, timedelta\n\n    def parse_date(s):\n        if s is None or s == \"\":\n            return None\n        y, m, d = map(int, s.split(\"-\")[:3])\n        return date(y, m, d)\n\n    def iso(d):\n        return d.isoformat() if d is not None else None\n\n    # --- Document-specific constants ---\n    # (Repo templates: Artifact 2 Q1 / Artifact 5 Q2 / Artifact 2 Q6)\n    DEFAULT_LICENSE_TYPE = \"exhibition\"  # template enumerations include exhibition/excerpt/performance/display\n    DEFAULT_TERRITORY = \"worldwide\"      # negotiation essential (Q3 Artifact 7 asks to specify territory)\n    DEFAULT_TERM = \"6 months\"            # Q3 Artifact 7: example duration request (6 months)\n\n    # Required-by policy (deadline-driven). Not stated numerically in text; hardcode a workflow rule:\n    # If deadline is within 14 days, required_by = deadline; else required_by = deadline - 14 days.\n    # (Operational urgency implied across tasks; hardcoded here per benchmark requirement.)\n    LEAD_DAYS = 14\n\n    # Evidence link preference: stable catalog link > provenance source_link > notice evidence_link > thread/ref id\n    # (Stability requirement: Q1 Artifact 2 + Archivist reminders)\n\n    # Status mapping and escalation triggers (System Context VII + directives)\n    NEEDS_REQUEST_STATUSES = {\n        \"pending\", \"unknown\", \"expired\", \"withdrawn\", \"education_only\", \"on_site_only\",\n        \"performance_only\", \"excerpt_only\", \"unverified\"\n    }\n    HARD_BLOCK_STATUSES = {\"withdrawn\"}\n    LIMITED_ALLOWANCE_STATUSES = {\"education_only\", \"on_site_only\", \"performance_only\", \"excerpt_only\"}\n\n    as_of = parse_date(input_data.get(\"as_of_date\"))\n    deadline = parse_date(input_data.get(\"deadline_date\"))\n    works = input_data.get(\"works\", [])\n    notices = input_data.get(\"notices\", [])\n    contact_directory = input_data.get(\"contact_directory\", {})\n\n    # Index notices by applies_to\n    notices_by_key = {}\n    for n in notices:\n        key = n.get(\"applies_to\")\n        if key is None:\n            continue\n        notices_by_key.setdefault(key, []).append(n)\n\n    def required_by_date():\n        if deadline is None:\n            return None\n        if as_of is None:\n            # assume immediate\n            return iso(deadline)\n        if (deadline - as_of).days <= LEAD_DAYS:\n            return iso(deadline)\n        return iso(deadline - timedelta(days=LEAD_DAYS))\n\n    def pick_evidence(w, applicable_notices):\n        prov = w.get(\"provenance\", {}) or {}\n        # stable catalog link heuristic: contains '/catalog/' or 'archive.example.org/rec/' or startswith 'http'\n        stable_candidates = []\n        if prov.get(\"source_link\"):\n            stable_candidates.append(prov.get(\"source_link\"))\n        # rights evidence links\n        for e in (w.get(\"rights\", {}) or {}).get(\"evidence_links\", []) or []:\n            stable_candidates.append(e)\n        # notice evidence\n        for n in applicable_notices:\n            ev = ((n.get(\"terms\", {}) or {}).get(\"evidence_link\"))\n            if ev:\n                stable_candidates.append(ev)\n            # also allow ref_id as evidence\n            if n.get(\"ref_id\"):\n                stable_candidates.append(n.get(\"ref_id\"))\n\n        # Prefer http(s) links that look stable (avoid 'temporary', 'share', 'staging', 'blog')\n        def score(x):\n            if not isinstance(x, str) or x == \"\":\n                return -1\n            s = x.lower()\n            sc = 0\n            if s.startswith(\"http\"):\n                sc += 5\n            if \"/catalog/\" in s or \"archive.example.org/rec/\" in s or \"archive.example.org/catalog/\" in s:\n                sc += 5\n            if \"temporary\" in s or \"share\" in s or \"staging\" in s or \"blog\" in s or \"404\" in s:\n                sc -= 6\n            return sc\n\n        if not stable_candidates:\n            # fallback to catalog_id\n            cid = prov.get(\"catalog_id\")\n            return cid if cid else None\n        best = max(stable_candidates, key=score)\n        return best\n\n    def resolve_effective_status(w):\n        \"\"\"Apply notice precedence: if any notice is a correction/withdrawal, treat as overriding.\n        If notice says acquired/cleared, treat as cleared; initiated/pending => pending.\n        \"\"\"\n        title = w.get(\"title\")\n        wid = w.get(\"work_id\")\n        applicable = []\n        for key in (wid, title):\n            if key in notices_by_key:\n                applicable.extend(notices_by_key[key])\n        # precedence: withdrawal > correction > acquired > initiated\n        prec = {\"withdrawn\": 4, \"correction\": 3, \"acquired\": 2, \"initiated\": 1}\n        best = None\n        for n in applicable:\n            st = (n.get(\"status\") or \"\").lower()\n            if st not in prec:\n                continue\n            if best is None or prec[st] > prec[best.get(\"status\").lower()]:\n                best = n\n        base_status = ((w.get(\"rights\", {}) or {}).get(\"status\") or \"unknown\").lower()\n        if best is None:\n            return base_status, applicable, None\n        st = best.get(\"status\").lower()\n        if st == \"withdrawn\":\n            return \"withdrawn\", applicable, best\n        if st == \"correction\":\n            # correction means prior assumption invalid; treat as unknown unless terms explicitly clear\n            terms = best.get(\"terms\", {}) or {}\n            if (terms.get(\"allowed_use\") or \"\").lower().find(\"permitted\") >= 0 or (terms.get(\"license_type\") is not None):\n                # still not necessarily cleared; default to pending\n                return \"pending\", applicable, best\n            return \"unknown\", applicable, best\n        if st == \"acquired\":\n            return \"cleared\", applicable, best\n        if st == \"initiated\":\n            return \"pending\", applicable, best\n        return base_status, applicable, best\n\n    acquisition_requests = []\n    escalations = []\n    linkages = []\n\n    for w in works:\n        title = w.get(\"title\")\n        wid = w.get(\"work_id\")\n        rights = w.get(\"rights\", {}) or {}\n        prov = w.get(\"provenance\", {}) or {}\n\n        eff_status, applicable_notices, best_notice = resolve_effective_status(w)\n\n        # Determine if verified for exhibition\n        verified = (eff_status == \"cleared\")\n\n        # Determine if stable ID exists\n        has_stable_id = bool(wid)\n        stable_prov = bool(prov.get(\"catalog_id\")) and bool(prov.get(\"source_link\"))\n\n        # Determine desired license type\n        desired = (rights.get(\"license_type\") or \"\").strip().lower()\n        if not desired:\n            # infer from limited statuses\n            if eff_status in {\"performance_only\"}:\n                desired = \"exhibition\"  # need exhibition display rights\n            elif eff_status in {\"excerpt_only\"}:\n                desired = \"exhibition\"  # need exhibition beyond excerpt-only\n            elif eff_status in {\"on_site_only\", \"education_only\"}:\n                desired = \"exhibition\"\n            else:\n                desired = DEFAULT_LICENSE_TYPE\n\n        # Determine counterparties\n        cps = list(rights.get(\"counterparties\") or [])\n        # If notice provides counterparty, add\n        if best_notice is not None:\n            cp = (best_notice.get(\"terms\", {}) or {}).get(\"counterparty\")\n            if cp:\n                cps.append(cp)\n        # Expand via contact directory if names match\n        expanded = []\n        for c in cps:\n            expanded.append(c)\n            if c in contact_directory:\n                expanded.append(contact_directory[c])\n        cps = [c for i, c in enumerate(expanded) if isinstance(c, str) and c and c not in expanded[:i]]\n\n        # Evidence\n        evidence = pick_evidence(w, applicable_notices)\n\n        # Provenance basis\n        basis = []\n        basis.extend(prov.get(\"basis_refs\") or [])\n        for n in applicable_notices:\n            if n.get(\"ref_id\"):\n                basis.append(n.get(\"ref_id\"))\n        # de-dup\n        basis = [b for i, b in enumerate(basis) if b and b not in basis[:i]]\n\n        # Decide actions\n        if not verified and eff_status in NEEDS_REQUEST_STATUSES:\n            # Always generate a request for non-verified rights\n            req = {\n                \"target_work_or_collection\": wid if wid else title,\n                \"desired_license_type\": desired,\n                \"current_status\": \"pending\" if eff_status != \"withdrawn\" else \"blocked\",\n                \"required_by_date\": required_by_date(),\n                \"provenance_evidence_link\": evidence,\n                \"notes_for_orchestrator\": \"\"  # filled below\n            }\n\n            territory = (rights.get(\"territory\") or \"\").strip()\n            expiry = rights.get(\"expiry\")\n            notes = (rights.get(\"notes\") or \"\").strip()\n\n            # Compose notes_for_orchestrator with negotiation essentials\n            parts = []\n            parts.append(f\"Effective rights status: {eff_status}.\")\n            if territory:\n                parts.append(f\"Territory requested/known: {territory}.\")\n            else:\n                parts.append(f\"Territory default: {DEFAULT_TERRITORY}.\")\n            if expiry:\n                parts.append(f\"Known/claimed expiry: {expiry}.\")\n            else:\n                parts.append(f\"Requested term: {DEFAULT_TERM}.\")\n            if cps:\n                parts.append(\"Counterparties/contacts: \" + \"; \".join(cps) + \".\")\n            if notes:\n                parts.append(\"Context: \" + notes)\n            if not has_stable_id:\n                parts.append(\"Blocker: missing stable work_id.\")\n            if not stable_prov:\n                parts.append(\"Blocker: provenance link/catalog_id incomplete or unstable.\")\n            if best_notice is not None:\n                parts.append(f\"Notice applied: {best_notice.get('ref_id')} ({best_notice.get('status')}).\")\n            req[\"notes_for_orchestrator\"] = \" \".join(parts).strip()\n\n            acquisition_requests.append(req)\n            linkages.append({\n                \"target\": wid if wid else title,\n                \"request_index\": len(acquisition_requests) - 1,\n                \"provenance_basis\": basis if basis else None\n            })\n\n            # Escalations\n            if eff_status in HARD_BLOCK_STATUSES:\n                escalations.append({\n                    \"target\": wid if wid else title,\n                    \"reason\": \"Rights withdrawn or explicitly blocked; cannot proceed without resolution.\",\n                    \"blocking_issue\": \"withdrawn_rights\",\n                    \"recommended_next_step\": \"Remove from public-facing plans; coordinate with Rights/Orchestrator for dispute resolution or substitute work.\",\n                    \"evidence\": basis if basis else [evidence] if evidence else None\n                })\n            elif eff_status in LIMITED_ALLOWANCE_STATUSES:\n                escalations.append({\n                    \"target\": wid if wid else title,\n                    \"reason\": \"Only limited allowance on file; exhibition scope likely exceeds current permission.\",\n                    \"blocking_issue\": f\"limited_rights_{eff_status}\",\n                    \"recommended_next_step\": \"Confirm intended use (full text vs excerpt vs performance) and negotiate appropriate exhibition license.\",\n                    \"evidence\": basis if basis else [evidence] if evidence else None\n                })\n            elif eff_status in {\"unknown\", \"unverified\"}:\n                escalations.append({\n                    \"target\": wid if wid else title,\n                    \"reason\": \"Permissions cannot be verified from provided evidence.\",\n                    \"blocking_issue\": \"unverified_permissions\",\n                    \"recommended_next_step\": \"Request authoritative confirmation (license artifact, countersignature, or rights-holder email) before inclusion.\",\n                    \"evidence\": basis if basis else [evidence] if evidence else None\n                })\n            elif eff_status == \"expired\":\n                escalations.append({\n                    \"target\": wid if wid else title,\n                    \"reason\": \"License appears expired; renewal required.\",\n                    \"blocking_issue\": \"expired_license\",\n                    \"recommended_next_step\": \"Initiate renewal with rights holder; confirm new term/territory and obtain countersignature.\",\n                    \"evidence\": basis if basis else [evidence] if evidence else None\n                })\n            elif eff_status == \"pending\":\n                # escalate only if deadline is close\n                if as_of is not None and deadline is not None and (deadline - as_of).days <= LEAD_DAYS:\n                    escalations.append({\n                        \"target\": wid if wid else title,\n                        \"reason\": \"Rights pending close to deadline; risk of blocking selection.\",\n                        \"blocking_issue\": \"pending_close_to_deadline\",\n                        \"recommended_next_step\": \"Orchestrator to prioritize outreach and decide on substitution if no confirmation arrives.\",\n                        \"evidence\": basis if basis else [evidence] if evidence else None\n                    })\n\n        # Additional escalation for missing stable ID even if cleared (Archivist requirement)\n        if verified and not has_stable_id:\n            escalations.append({\n                \"target\": title,\n                \"reason\": \"Work lacks stable identifier required for repository ingestion.\",\n                \"blocking_issue\": \"missing_stable_id\",\n                \"recommended_next_step\": \"Assign/confirm stable work_id and update provenance before ingest.\",\n                \"evidence\": basis if basis else [prov.get(\"catalog_id\"), prov.get(\"source_link\")] if (prov.get(\"catalog_id\") or prov.get(\"source_link\")) else None\n            })\n\n    return {\n        \"acquisition_requests\": acquisition_requests,\n        \"escalations\": escalations,\n        \"linkages\": linkages\n    }\n",
+  "test_cases": [
+    {
+      "input": {
+        "as_of_date": "2025-05-12",
+        "deadline_date": "2025-05-12",
+        "works": [
+          {
+            "work_id": "A3-1971-AR",
+            "title": "Information for Foreigners",
+            "rights": {
+              "status": "unknown",
+              "license_type": "",
+              "territory": "",
+              "expiry": "",
+              "evidence_links": [
+                "LM-v1.1-row-A3"
+              ],
+              "counterparties": [],
+              "notes": "Older matrix claimed PD; needs verification."
+            },
+            "provenance": {
+              "catalog_id": "A3-1971-AR",
+              "source_link": "https://archive.example.org/rec/A3-1971-AR",
+              "basis_refs": [
+                "LicenseMatrix-v1.1"
+              ]
+            }
+          }
+        ],
+        "notices": [
+          {
+            "ref_id": "ACQ-2025-05-A3",
+            "applies_to": "A3-1971-AR",
+            "status": "correction",
+            "terms": {
+              "counterparty": "E. Valle",
+              "evidence_link": "Notice-May-Update-A3",
+              "license_type": "exhibition"
+            }
+          }
+        ],
+        "contact_directory": {
+          "E. Valle": "agent@valle.example"
+        }
+      },
+      "expected_output": {
+        "acquisition_requests": [
+          {
+            "target_work_or_collection": "A3-1971-AR",
+            "desired_license_type": "exhibition",
+            "current_status": "pending",
+            "required_by_date": "2025-05-12",
+            "provenance_evidence_link": "https://archive.example.org/rec/A3-1971-AR",
+            "notes_for_orchestrator": "Effective rights status: pending. Territory default: worldwide. Requested term: 6 months. Counterparties/contacts: E. Valle; agent@valle.example. Context: Older matrix claimed PD; needs verification. Notice applied: ACQ-2025-05-A3 (correction)."
+          }
+        ],
+        "escalations": [
+          {
+            "target": "A3-1971-AR",
+            "reason": "Rights pending close to deadline; risk of blocking selection.",
+            "blocking_issue": "pending_close_to_deadline",
+            "recommended_next_step": "Orchestrator to prioritize outreach and decide on substitution if no confirmation arrives.",
+            "evidence": [
+              "LicenseMatrix-v1.1",
+              "ACQ-2025-05-A3"
+            ]
+          }
+        ],
+        "linkages": [
+          {
+            "target": "A3-1971-AR",
+            "request_index": 0,
+            "provenance_basis": [
+              "LicenseMatrix-v1.1",
+              "ACQ-2025-05-A3"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "as_of_date": "2025-02-14",
+        "deadline_date": "2025-02-14",
+        "works": [
+          {
+            "work_id": "W02",
+            "title": "Plastic Realms",
+            "rights": {
+              "status": "cleared",
+              "license_type": "",
+              "territory": "Japan",
+              "expiry": "",
+              "evidence_links": [
+                "blog-2014-pd-claim"
+              ],
+              "counterparties": [],
+              "notes": "Draft marked public domain based on blog."
+            },
+            "provenance": {
+              "catalog_id": "CAT-8821",
+              "source_link": "https://archive.example.org/catalog/CAT-8821",
+              "basis_refs": [
+                "CAT-8821"
+              ]
+            }
+          }
+        ],
+        "notices": [],
+        "contact_directory": {}
+      },
+      "expected_output": {
+        "acquisition_requests": [],
+        "escalations": [],
+        "linkages": []
+      }
+    },
+    {
+      "input": {
+        "as_of_date": "2025-11-17",
+        "deadline_date": "2025-11-17",
+        "works": [
+          {
+            "work_id": "IA-00603",
+            "title": "City of Glass",
+            "rights": {
+              "status": "cleared",
+              "license_type": "exhibition",
+              "territory": "global",
+              "expiry": "2028-12-31",
+              "evidence_links": [
+                "LM-2019-44"
+              ],
+              "counterparties": [],
+              "notes": "Historic sheet says cleared."
+            },
+            "provenance": {
+              "catalog_id": "IA-00603",
+              "source_link": "link:a/00603",
+              "basis_refs": [
+                "LM-2019-44"
+              ]
+            }
+          }
+        ],
+        "notices": [
+          {
+            "ref_id": "ACQ-2025-11-COG",
+            "applies_to": "IA-00603",
+            "status": "withdrawn",
+            "terms": {
+              "counterparty": "Estate dispute",
+              "evidence_link": "ACQ-2025-11-COG"
+            }
+          }
+        ],
+        "contact_directory": {}
+      },
+      "expected_output": {
+        "acquisition_requests": [
+          {
+            "target_work_or_collection": "IA-00603",
+            "desired_license_type": "exhibition",
+            "current_status": "blocked",
+            "required_by_date": "2025-11-17",
+            "provenance_evidence_link": "link:a/00603",
+            "notes_for_orchestrator": "Effective rights status: withdrawn. Territory requested/known: global. Known/claimed expiry: 2028-12-31. Counterparties/contacts: Estate dispute. Context: Historic sheet says cleared. Notice applied: ACQ-2025-11-COG (withdrawn)."
+          }
+        ],
+        "escalations": [
+          {
+            "target": "IA-00603",
+            "reason": "Rights withdrawn or explicitly blocked; cannot proceed without resolution.",
+            "blocking_issue": "withdrawn_rights",
+            "recommended_next_step": "Remove from public-facing plans; coordinate with Rights/Orchestrator for dispute resolution or substitute work.",
+            "evidence": [
+              "LM-2019-44",
+              "ACQ-2025-11-COG"
+            ]
+          }
+        ],
+        "linkages": [
+          {
+            "target": "IA-00603",
+            "request_index": 0,
+            "provenance_basis": [
+              "LM-2019-44",
+              "ACQ-2025-11-COG"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "as_of_date": "2025-06-03",
+        "deadline_date": "2025-06-20",
+        "works": [
+          {
+            "work_id": "EU-TK-1975",
+            "title": "The Dead Class",
+            "rights": {
+              "status": "performance_only",
+              "license_type": "",
+              "territory": "",
+              "expiry": "",
+              "evidence_links": [
+                "IMG-TK-75"
+              ],
+              "counterparties": [
+                "Cricoteka"
+              ],
+              "notes": "Images only agreement; script rights not covered."
+            },
+            "provenance": {
+              "catalog_id": "F-12804",
+              "source_link": "https://archiveF.example/record/F-12804",
+              "basis_refs": [
+                "IMG-TK-75"
+              ]
+            }
+          }
+        ],
+        "notices": [],
+        "contact_directory": {
+          "Cricoteka": "rights@cricoteka.example"
+        }
+      },
+      "expected_output": {
+        "acquisition_requests": [
+          {
+            "target_work_or_collection": "EU-TK-1975",
+            "desired_license_type": "exhibition",
+            "current_status": "pending",
+            "required_by_date": "2025-06-06",
+            "provenance_evidence_link": "https://archiveF.example/record/F-12804",
+            "notes_for_orchestrator": "Effective rights status: performance_only. Territory default: worldwide. Requested term: 6 months. Counterparties/contacts: Cricoteka; rights@cricoteka.example. Context: Images only agreement; script rights not covered."
+          }
+        ],
+        "escalations": [
+          {
+            "target": "EU-TK-1975",
+            "reason": "Only limited allowance on file; exhibition scope likely exceeds current permission.",
+            "blocking_issue": "limited_rights_performance_only",
+            "recommended_next_step": "Confirm intended use (full text vs excerpt vs performance) and negotiate appropriate exhibition license.",
+            "evidence": [
+              "IMG-TK-75"
+            ]
+          }
+        ],
+        "linkages": [
+          {
+            "target": "EU-TK-1975",
+            "request_index": 0,
+            "provenance_basis": [
+              "IMG-TK-75"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "as_of_date": "2025-02-14",
+        "deadline_date": "2025-02-28",
+        "works": [
+          {
+            "work_id": "W05",
+            "title": "Voices from Glass",
+            "rights": {
+              "status": "expired",
+              "license_type": "exhibition",
+              "territory": "Germany",
+              "expiry": "2023-06-30",
+              "evidence_links": [
+                "NoticeDigest-2025-02-14-item2"
+              ],
+              "counterparties": [],
+              "notes": "Institutional license expired; renewal needed."
+            },
+            "provenance": {
+              "catalog_id": "CAT-5532",
+              "source_link": "https://archive.example.org/catalog/CAT-5532",
+              "basis_refs": [
+                "CAT-5532",
+                "NoticeDigest-2025-02-14"
+              ]
+            }
+          }
+        ],
+        "notices": [],
+        "contact_directory": {}
+      },
+      "expected_output": {
+        "acquisition_requests": [
+          {
+            "target_work_or_collection": "W05",
+            "desired_license_type": "exhibition",
+            "current_status": "pending",
+            "required_by_date": "2025-02-28",
+            "provenance_evidence_link": "https://archive.example.org/catalog/CAT-5532",
+            "notes_for_orchestrator": "Effective rights status: expired. Territory requested/known: Germany. Known/claimed expiry: 2023-06-30. Context: Institutional license expired; renewal needed."
+          }
+        ],
+        "escalations": [
+          {
+            "target": "W05",
+            "reason": "License appears expired; renewal required.",
+            "blocking_issue": "expired_license",
+            "recommended_next_step": "Initiate renewal with rights holder; confirm new term/territory and obtain countersignature.",
+            "evidence": [
+              "CAT-5532",
+              "NoticeDigest-2025-02-14"
+            ]
+          }
+        ],
+        "linkages": [
+          {
+            "target": "W05",
+            "request_index": 0,
+            "provenance_basis": [
+              "CAT-5532",
+              "NoticeDigest-2025-02-14"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "as_of_date": "2025-04-03",
+        "deadline_date": "2025-04-03",
+        "works": [
+          {
+            "work_id": "",
+            "title": "Neon Ruins",
+            "rights": {
+              "status": "unknown",
+              "license_type": "",
+              "territory": "",
+              "expiry": "",
+              "evidence_links": [
+                "community-wiki-pd-claim"
+              ],
+              "counterparties": [],
+              "notes": "No catalog record yet; liaison claims PD."
+            },
+            "provenance": {
+              "catalog_id": "",
+              "source_link": "",
+              "basis_refs": []
+            }
+          }
+        ],
+        "notices": [
+          {
+            "ref_id": "ACQ-2025-11-NR",
+            "applies_to": "Neon Ruins",
+            "status": "correction",
+            "terms": {
+              "counterparty": "Shin-Bunri Agency",
+              "evidence_link": "ACQ-2025-11-NR"
+            }
+          }
+        ],
+        "contact_directory": {
+          "Shin-Bunri Agency": "rights@shinbunri.jp"
+        }
+      },
+      "expected_output": {
+        "acquisition_requests": [
+          {
+            "target_work_or_collection": "Neon Ruins",
+            "desired_license_type": "exhibition",
+            "current_status": "pending",
+            "required_by_date": "2025-04-03",
+            "provenance_evidence_link": "community-wiki-pd-claim",
+            "notes_for_orchestrator": "Effective rights status: unknown. Territory default: worldwide. Requested term: 6 months. Counterparties/contacts: Shin-Bunri Agency; rights@shinbunri.jp. Context: No catalog record yet; liaison claims PD. Blocker: missing stable work_id. Blocker: provenance link/catalog_id incomplete or unstable. Notice applied: ACQ-2025-11-NR (correction)."
+          }
+        ],
+        "escalations": [
+          {
+            "target": "Neon Ruins",
+            "reason": "Permissions cannot be verified from provided evidence.",
+            "blocking_issue": "unverified_permissions",
+            "recommended_next_step": "Request authoritative confirmation (license artifact, countersignature, or rights-holder email) before inclusion.",
+            "evidence": [
+              "ACQ-2025-11-NR"
+            ]
+          }
+        ],
+        "linkages": [
+          {
+            "target": "Neon Ruins",
+            "request_index": 0,
+            "provenance_basis": [
+              "ACQ-2025-11-NR"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "as_of_date": "2025-05-28",
+        "deadline_date": "2025-06-15",
+        "works": [
+          {
+            "work_id": "DRAM-1998-SK-UK",
+            "title": "Crave",
+            "rights": {
+              "status": "unknown",
+              "license_type": "digital_excerpt",
+              "territory": "global",
+              "expiry": "",
+              "evidence_links": [
+                "Email-2021-link-404",
+                "Policy-2024-11-02"
+              ],
+              "counterparties": [
+                "Faber & Faber"
+              ],
+              "notes": "Publisher policy says no digital reproduction without license; prior email link 404."
+            },
+            "provenance": {
+              "catalog_id": "DRAM-1998-SK-UK",
+              "source_link": "/catalog/DRAM-1998-SK-UK",
+              "basis_refs": [
+                "Policy-2024-11-02"
+              ]
+            }
+          }
+        ],
+        "notices": [
+          {
+            "ref_id": "ACQ-2025-Q2-CRAVE",
+            "applies_to": "DRAM-1998-SK-UK",
+            "status": "initiated",
+            "terms": {
+              "counterparty": "Faber & Faber",
+              "evidence_link": "ACQ-2025-Q2-CRAVE"
+            }
+          }
+        ],
+        "contact_directory": {
+          "Faber & Faber": "permissions@faber.example"
+        }
+      },
+      "expected_output": {
+        "acquisition_requests": [
+          {
+            "target_work_or_collection": "DRAM-1998-SK-UK",
+            "desired_license_type": "digital_excerpt",
+            "current_status": "pending",
+            "required_by_date": "2025-06-01",
+            "provenance_evidence_link": "/catalog/DRAM-1998-SK-UK",
+            "notes_for_orchestrator": "Effective rights status: pending. Territory requested/known: global. Requested term: 6 months. Counterparties/contacts: Faber & Faber; permissions@faber.example. Context: Publisher policy says no digital reproduction without license; prior email link 404. Notice applied: ACQ-2025-Q2-CRAVE (initiated)."
+          }
+        ],
+        "escalations": [],
+        "linkages": [
+          {
+            "target": "DRAM-1998-SK-UK",
+            "request_index": 0,
+            "provenance_basis": [
+              "Policy-2024-11-02",
+              "ACQ-2025-Q2-CRAVE"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "as_of_date": "2025-06-03",
+        "deadline_date": "2025-06-20",
+        "works": [
+          {
+            "work_id": "NA-SLP-1993",
+            "title": "The America Play",
+            "rights": {
+              "status": "pending",
+              "license_type": "exhibition",
+              "territory": "North America",
+              "expiry": "",
+              "evidence_links": [
+                "DPS-AP-2025-SS"
+              ],
+              "counterparties": [
+                "Dramatists Play Service"
+              ],
+              "notes": "Clearance likely per rights officer."
+            },
+            "provenance": {
+              "catalog_id": "B-44190",
+              "source_link": "https://archiveB.example/record/B-44190",
+              "basis_refs": [
+                "DPS-AP-2025-SS"
+              ]
+            }
+          }
+        ],
+        "notices": [
+          {
+            "ref_id": "DPS-AP-2025-SS",
+            "applies_to": "NA-SLP-1993",
+            "status": "acquired",
+            "terms": {
+              "license_type": "exhibition",
+              "territory": "North America",
+              "evidence_link": "DPS-AP-2025-SS"
+            }
+          }
+        ],
+        "contact_directory": {}
+      },
+      "expected_output": {
+        "acquisition_requests": [],
+        "escalations": [],
+        "linkages": []
+      }
+    }
+  ],
+  "timeout_seconds": 120
+}

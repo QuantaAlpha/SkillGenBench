@@ -1,0 +1,21 @@
+{
+  "task_id": "Scrapy_gtb01",
+  "evaluation_type": "groundtruth",
+  "output_kind": "json",
+  "task_family": "extraction",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/Scrapy_01/gt.json",
+  "reference_type": "exact",
+  "reference_strategy": "existing_groundtruth",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "json_parse",
+    "json_exact_match"
+  ],
+  "thresholds": {},
+  "required_outputs": [
+    "humor_quotes.json"
+  ],
+  "pass_input_dir": false,
+  "notes": "Task requires web scraping with Scrapy to extract exactly three quotes with quote and author fields. Ground truth file exists at groundtruth/Scrapy_01/gt.json and should contain the expected first three quotes from the target URL. Exact match is appropriate since the quotes and authors are deterministic content from a specific webpage."
+}

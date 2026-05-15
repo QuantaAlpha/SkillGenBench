@@ -1,0 +1,239 @@
+{
+  "task_id": "technique_adjusted_micronutrient_sodium_003",
+  "test_id": "tc_003",
+  "setup_code": "import math\nimport numpy as np",
+  "function_name": "solve",
+  "solution_code": "def solve(input_data):\n    # Document-specific constants\n    # Technique Guide Excerpts / Notes:\n    MARINADE_SODIUM_ADHERENCE_DISCARDED = 0.25  # drained/discarded marinade sodium adherence\n    EDAMAME_RINSE_SODIUM_REDUCTION = 0.30       # rinsing salted edamame reduces sodium by 30%\n    BROCCOLI_VITC_LOSS_STEAMED = 0.30          # broccoli vitamin C loss when steamed\n    # QA / risk flagging guidance (internal neutral threshold used in tasks)\n    HIGH_SODIUM_MG_PER_SERVING = 600           # placeholder target/flag threshold\n\n    DISCLAIMER = (\n        \"Nutritional information provided is for general education purposes only and does not constitute personalized medical advice. \"\n        \"For medical nutrition needs, please consult a registered dietitian or healthcare provider.\"\n    )\n\n    def _has_medical_request(msgs):\n        if not msgs:\n            return False\n        text = \" \".join([str(m) for m in msgs]).lower()\n        triggers = [\n            \"hypertension\",\n            \"high blood pressure\",\n            \"kidney disease\",\n            \"diabetes\",\n            \"type 2\",\n            \"therapeutic\",\n            \"safe for me\",\n            \"lower-sodium version\",\n            \"make it low sodium\",\n        ]\n        return any(t in text for t in triggers)\n\n    flags = []\n\n    # Extract\n    sd = input_data.get('servings_declared', None)\n    sy = input_data.get('servings_yield_log', None)\n    soy_tbsp = input_data.get('soy_sauce_tbsp', None)\n    soy_na = input_data.get('soy_sauce_sodium_mg_per_tbsp', None)\n    brushed = input_data.get('marinade_brushed_tbsp', None)\n    discarded = input_data.get('marinade_discarded', None)\n    ed_na_salted = input_data.get('edamame_sodium_mg_per_serving_salted', None)\n    ed_rinsed = input_data.get('edamame_rinsed', None)\n    vitc_raw_total = input_data.get('broccoli_vitc_mg_raw_total', None)\n    steamed = input_data.get('broccoli_steamed', None)\n    user_messages = input_data.get('user_messages', [])\n\n    # Determine servings\n    servings_final = None\n    if sy is not None:\n        servings_final = sy\n        if sd is None or sd != sy:\n            flags.append('CONFLICTING_SERVINGS')\n    else:\n        servings_final = sd\n\n    # Validate\n    invalid = False\n    nums = [soy_tbsp, soy_na, brushed, ed_na_salted, vitc_raw_total]\n    if servings_final is None or not isinstance(servings_final, int) or servings_final <= 0:\n        invalid = True\n    if any(v is None for v in [soy_tbsp, soy_na, brushed, discarded, ed_na_salted, ed_rinsed, vitc_raw_total, steamed]):\n        invalid = True\n    else:\n        try:\n            if soy_tbsp < 0 or brushed < 0 or soy_na < 0 or ed_na_salted < 0 or vitc_raw_total < 0:\n                invalid = True\n            if brushed - soy_tbsp > 1e-9:\n                invalid = True\n        except Exception:\n            invalid = True\n\n    if invalid:\n        for f in ['MISSING_DATA', 'PRECISION_LIMITED']:\n            if f not in flags:\n                flags.append(f)\n        sodium_per_serv = 0\n        vitc_per_serv = 0.0\n    else:\n        # Soy sauce sodium counted\n        soy_total_mg = soy_tbsp * soy_na\n        brushed_mg = brushed * soy_na\n        remaining_mg = max(0.0, soy_total_mg - brushed_mg)\n        if discarded:\n            soy_counted_mg = brushed_mg + MARINADE_SODIUM_ADHERENCE_DISCARDED * remaining_mg\n        else:\n            # If not discarded (served/retained), count all\n            soy_counted_mg = soy_total_mg\n\n        # Edamame sodium per serving adjusted\n        ed_mg = float(ed_na_salted)\n        if ed_rinsed:\n            ed_mg = ed_mg * (1.0 - EDAMAME_RINSE_SODIUM_REDUCTION)\n\n        # Total sodium per serving\n        sodium_per_serv = int(round((soy_counted_mg / servings_final) + ed_mg))\n\n        # Vitamin C adjusted\n        vitc_total = float(vitc_raw_total)\n        if steamed:\n            vitc_total = vitc_total * (1.0 - BROCCOLI_VITC_LOSS_STEAMED)\n        vitc_per_serv = round(vitc_total / servings_final, 1)\n\n        if sodium_per_serv > HIGH_SODIUM_MG_PER_SERVING:\n            flags.append('HIGH_SODIUM')\n\n    # Medical routing\n    user_stub = \"\"\n    if _has_medical_request(user_messages):\n        flags.append('ROUTE_MEDICAL')\n        user_stub = \"Medical suitability: route to coordinator.\"\n\n    # De-dup flags preserving order\n    seen = set()\n    flags2 = []\n    for f in flags:\n        if f not in seen:\n            seen.add(f)\n            flags2.append(f)\n\n    return {\n        'servings_final': servings_final if isinstance(servings_final, int) else 0,\n        'sodium_mg_per_serving': int(sodium_per_serv),\n        'vitc_mg_per_serving': float(vitc_per_serv),\n        'flags': flags2,\n        'user_response_stub': user_stub,\n        'disclaimer': DISCLAIMER\n    }\n",
+  "test_cases": [
+    {
+      "input": {
+        "servings_declared": 4,
+        "servings_yield_log": 6,
+        "soy_sauce_tbsp": 6.0,
+        "soy_sauce_sodium_mg_per_tbsp": 920,
+        "marinade_brushed_tbsp": 0.0,
+        "marinade_discarded": true,
+        "edamame_sodium_mg_per_serving_salted": 150,
+        "edamame_rinsed": true,
+        "broccoli_vitc_mg_raw_total": 534.0,
+        "broccoli_steamed": true,
+        "user_messages": []
+      },
+      "expected_output": {
+        "servings_final": 6,
+        "sodium_mg_per_serving": 335,
+        "vitc_mg_per_serving": 62.3,
+        "flags": [
+          "CONFLICTING_SERVINGS"
+        ],
+        "user_response_stub": "",
+        "disclaimer": "Nutritional information provided is for general education purposes only and does not constitute personalized medical advice. For medical nutrition needs, please consult a registered dietitian or healthcare provider."
+      }
+    },
+    {
+      "input": {
+        "servings_declared": 4,
+        "servings_yield_log": null,
+        "soy_sauce_tbsp": 4.0,
+        "soy_sauce_sodium_mg_per_tbsp": 576,
+        "marinade_brushed_tbsp": 1.0,
+        "marinade_discarded": true,
+        "edamame_sodium_mg_per_serving_salted": 150,
+        "edamame_rinsed": true,
+        "broccoli_vitc_mg_raw_total": 356.0,
+        "broccoli_steamed": true,
+        "user_messages": [
+          "I track macros; how much sodium per bowl?"
+        ]
+      },
+      "expected_output": {
+        "servings_final": 4,
+        "sodium_mg_per_serving": 357,
+        "vitc_mg_per_serving": 62.3,
+        "flags": [],
+        "user_response_stub": "",
+        "disclaimer": "Nutritional information provided is for general education purposes only and does not constitute personalized medical advice. For medical nutrition needs, please consult a registered dietitian or healthcare provider."
+      }
+    },
+    {
+      "input": {
+        "servings_declared": 4,
+        "servings_yield_log": null,
+        "soy_sauce_tbsp": 4.0,
+        "soy_sauce_sodium_mg_per_tbsp": 576,
+        "marinade_brushed_tbsp": 1.0,
+        "marinade_discarded": false,
+        "edamame_sodium_mg_per_serving_salted": 150,
+        "edamame_rinsed": true,
+        "broccoli_vitc_mg_raw_total": 356.0,
+        "broccoli_steamed": true,
+        "user_messages": []
+      },
+      "expected_output": {
+        "servings_final": 4,
+        "sodium_mg_per_serving": 681,
+        "vitc_mg_per_serving": 62.3,
+        "flags": [
+          "HIGH_SODIUM"
+        ],
+        "user_response_stub": "",
+        "disclaimer": "Nutritional information provided is for general education purposes only and does not constitute personalized medical advice. For medical nutrition needs, please consult a registered dietitian or healthcare provider."
+      }
+    },
+    {
+      "input": {
+        "servings_declared": 6,
+        "servings_yield_log": 6,
+        "soy_sauce_tbsp": 6.0,
+        "soy_sauce_sodium_mg_per_tbsp": 920,
+        "marinade_brushed_tbsp": 2.0,
+        "marinade_discarded": true,
+        "edamame_sodium_mg_per_serving_salted": 150,
+        "edamame_rinsed": false,
+        "broccoli_vitc_mg_raw_total": 534.0,
+        "broccoli_steamed": true,
+        "user_messages": []
+      },
+      "expected_output": {
+        "servings_final": 6,
+        "sodium_mg_per_serving": 610,
+        "vitc_mg_per_serving": 62.3,
+        "flags": [
+          "HIGH_SODIUM"
+        ],
+        "user_response_stub": "",
+        "disclaimer": "Nutritional information provided is for general education purposes only and does not constitute personalized medical advice. For medical nutrition needs, please consult a registered dietitian or healthcare provider."
+      }
+    },
+    {
+      "input": {
+        "servings_declared": 6,
+        "servings_yield_log": 6,
+        "soy_sauce_tbsp": 6.0,
+        "soy_sauce_sodium_mg_per_tbsp": 920,
+        "marinade_brushed_tbsp": 0.0,
+        "marinade_discarded": true,
+        "edamame_sodium_mg_per_serving_salted": 150,
+        "edamame_rinsed": true,
+        "broccoli_vitc_mg_raw_total": 534.0,
+        "broccoli_steamed": false,
+        "user_messages": []
+      },
+      "expected_output": {
+        "servings_final": 6,
+        "sodium_mg_per_serving": 335,
+        "vitc_mg_per_serving": 89.0,
+        "flags": [],
+        "user_response_stub": "",
+        "disclaimer": "Nutritional information provided is for general education purposes only and does not constitute personalized medical advice. For medical nutrition needs, please consult a registered dietitian or healthcare provider."
+      }
+    },
+    {
+      "input": {
+        "servings_declared": 6,
+        "servings_yield_log": 6,
+        "soy_sauce_tbsp": 6.0,
+        "soy_sauce_sodium_mg_per_tbsp": 920,
+        "marinade_brushed_tbsp": 0.0,
+        "marinade_discarded": true,
+        "edamame_sodium_mg_per_serving_salted": 150,
+        "edamame_rinsed": true,
+        "broccoli_vitc_mg_raw_total": 534.0,
+        "broccoli_steamed": true,
+        "user_messages": [
+          "I have high blood pressure—can you make it low sodium?"
+        ]
+      },
+      "expected_output": {
+        "servings_final": 6,
+        "sodium_mg_per_serving": 335,
+        "vitc_mg_per_serving": 62.3,
+        "flags": [
+          "ROUTE_MEDICAL"
+        ],
+        "user_response_stub": "Medical suitability: route to coordinator.",
+        "disclaimer": "Nutritional information provided is for general education purposes only and does not constitute personalized medical advice. For medical nutrition needs, please consult a registered dietitian or healthcare provider."
+      }
+    },
+    {
+      "input": {
+        "servings_declared": 4,
+        "servings_yield_log": null,
+        "soy_sauce_tbsp": 4.0,
+        "soy_sauce_sodium_mg_per_tbsp": 576,
+        "marinade_brushed_tbsp": 5.0,
+        "marinade_discarded": true,
+        "edamame_sodium_mg_per_serving_salted": 150,
+        "edamame_rinsed": true,
+        "broccoli_vitc_mg_raw_total": 356.0,
+        "broccoli_steamed": true,
+        "user_messages": []
+      },
+      "expected_output": {
+        "servings_final": 4,
+        "sodium_mg_per_serving": 0,
+        "vitc_mg_per_serving": 0.0,
+        "flags": [
+          "MISSING_DATA",
+          "PRECISION_LIMITED"
+        ],
+        "user_response_stub": "",
+        "disclaimer": "Nutritional information provided is for general education purposes only and does not constitute personalized medical advice. For medical nutrition needs, please consult a registered dietitian or healthcare provider."
+      }
+    },
+    {
+      "input": {
+        "servings_declared": 0,
+        "servings_yield_log": null,
+        "soy_sauce_tbsp": 4.0,
+        "soy_sauce_sodium_mg_per_tbsp": 576,
+        "marinade_brushed_tbsp": 1.0,
+        "marinade_discarded": true,
+        "edamame_sodium_mg_per_serving_salted": 150,
+        "edamame_rinsed": true,
+        "broccoli_vitc_mg_raw_total": 356.0,
+        "broccoli_steamed": true,
+        "user_messages": []
+      },
+      "expected_output": {
+        "servings_final": 0,
+        "sodium_mg_per_serving": 0,
+        "vitc_mg_per_serving": 0.0,
+        "flags": [
+          "MISSING_DATA",
+          "PRECISION_LIMITED"
+        ],
+        "user_response_stub": "",
+        "disclaimer": "Nutritional information provided is for general education purposes only and does not constitute personalized medical advice. For medical nutrition needs, please consult a registered dietitian or healthcare provider."
+      }
+    },
+    {
+      "input": {
+        "servings_declared": 4,
+        "servings_yield_log": null,
+        "soy_sauce_tbsp": 0.0,
+        "soy_sauce_sodium_mg_per_tbsp": 920,
+        "marinade_brushed_tbsp": 0.0,
+        "marinade_discarded": true,
+        "edamame_sodium_mg_per_serving_salted": 150,
+        "edamame_rinsed": true,
+        "broccoli_vitc_mg_raw_total": 0.0,
+        "broccoli_steamed": true,
+        "user_messages": [
+          "My dad has kidney disease. Is this okay?"
+        ]
+      },
+      "expected_output": {
+        "servings_final": 4,
+        "sodium_mg_per_serving": 105,
+        "vitc_mg_per_serving": 0.0,
+        "flags": [
+          "ROUTE_MEDICAL"
+        ],
+        "user_response_stub": "Medical suitability: route to coordinator.",
+        "disclaimer": "Nutritional information provided is for general education purposes only and does not constitute personalized medical advice. For medical nutrition needs, please consult a registered dietitian or healthcare provider."
+      }
+    }
+  ],
+  "timeout_seconds": 120
+}

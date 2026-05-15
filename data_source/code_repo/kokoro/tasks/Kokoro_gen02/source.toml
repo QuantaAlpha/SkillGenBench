@@ -1,0 +1,6 @@
+[source]
+source = "code_repo"
+repo_name = "Kokoro"
+repo_slug = "kokoro"
+collection_slug = "kokoro"
+skill_scope = "task"

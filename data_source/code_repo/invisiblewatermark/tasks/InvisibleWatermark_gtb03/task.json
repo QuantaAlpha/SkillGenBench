@@ -1,0 +1,14 @@
+{
+  "task_id": "InvisibleWatermark_gtb03",
+  "source": "code_repo",
+  "repo_name": "InvisibleWatermark",
+  "repo_slug": "invisiblewatermark",
+  "collection_slug": "invisiblewatermark",
+  "skill_scope": "task",
+  "available_modes": [
+    "good_skill"
+  ],
+  "submission_kind": "script",
+  "submission_target_file": "",
+  "expected_output_file": "decoded_watermark.txt",
+}

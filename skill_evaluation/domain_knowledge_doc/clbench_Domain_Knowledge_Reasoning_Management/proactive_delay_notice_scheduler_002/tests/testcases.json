@@ -1,0 +1,440 @@
+{
+  "task_id": "proactive_delay_notice_scheduler_002",
+  "test_id": "tc_002",
+  "setup_code": "from datetime import datetime, timedelta",
+  "function_name": "solve",
+  "solution_code": "from datetime import datetime, timedelta\n\ndef solve(input_data):\n    def parse_ts(s):\n        return datetime.strptime(s, \"%Y-%m-%dT%H:%M:%S\")\n\n    now = parse_ts(input_data[\"now\"])\n\n    # --- Document-specific constants (hardcoded here) ---\n    # Severity thresholds (minutes of delay)\n    MILD_MAX = 5\n    MODERATE_MAX = 15\n    MAJOR_MAX = 30  # 30+ is severe\n\n    # Escalation triggers\n    INQUIRY_ESCALATE_AT = 3\n\n    # Follow-up schedule (minutes from now)\n    FU_MODERATE_MIN = 5\n    FU_MAJOR_MIN = 3\n    FU_SEVERE_MIN = 2\n\n    # Compensation tiers (closed set)\n    # mild -> bread/water, moderate -> drink/app, major -> dessert, severe -> none (manager handles)\n\n    def delay_minutes(orig, updated):\n        d = int(round((updated - orig).total_seconds() / 60.0))\n        return max(0, d)\n\n    def severity_for(dmin):\n        if dmin <= MILD_MAX:\n            return \"MILD\"\n        if dmin <= MODERATE_MAX:\n            return \"MODERATE\"\n        if dmin < MAJOR_MAX:\n            return \"MAJOR\"\n        return \"SEVERE\"\n\n    def tone_for(sentiment):\n        if sentiment in (\"happy\", \"neutral\"):\n            return \"FRIENDLY\"\n        if sentiment == \"impatient\":\n            return \"REASSURING\"\n        if sentiment in (\"frustrated\", \"angry\"):\n            return \"APOLOGETIC\"\n        return \"FRIENDLY\"\n\n    def comp_for(sev):\n        if sev == \"MILD\":\n            return \"BREAD_WATER\"\n        if sev == \"MODERATE\":\n            return \"DRINK_APP\"\n        if sev == \"MAJOR\":\n            return \"DESSERT\"\n        return \"NONE\"\n\n    def escalation(sentiment, inquiry_count, sev, safety_flags):\n        if safety_flags:\n            return True, \"MANAGER\"\n        if sentiment == \"angry\":\n            return True, \"MANAGER\"\n        if inquiry_count >= INQUIRY_ESCALATE_AT:\n            return True, \"MANAGER\"\n        if sev == \"SEVERE\":\n            return True, \"MANAGER\"\n        return False, \"NONE\"\n\n    def follow_up(sev, escalation_required):\n        # Document: escalation implies fastest follow-up\n        if escalation_required:\n            return True, FU_SEVERE_MIN\n        if sev == \"MILD\":\n            return False, None\n        if sev == \"MODERATE\":\n            return True, FU_MODERATE_MIN\n        if sev == \"MAJOR\":\n            return True, FU_MAJOR_MIN\n        if sev == \"SEVERE\":\n            return True, FU_SEVERE_MIN\n        return False, None\n\n    SIMPLE_ITEMS = {\"water\": \"BRING_WATER\", \"napkins\": \"BRING_NAPKINS\", \"condiments\": \"BRING_CONDIMENTS\"}\n\n    def staff_actions(reqs):\n        out = []\n        for r in reqs:\n            key = (r or \"\").strip().lower()\n            out.append(SIMPLE_ITEMS.get(key, \"ACK_AND_ROUTE\"))\n        return out\n\n    # --- Consolidate duplicates by (table_id, ticket_id) keeping latest updated_ready_time ---\n    consolidated = {}\n    for a in input_data.get(\"alerts\", []):\n        k = (a.get(\"table_id\"), a.get(\"ticket_id\"))\n        try:\n            upd = parse_ts(a[\"updated_ready_time\"])\n        except Exception:\n            # If invalid, skip alert entirely (deterministic)\n            continue\n        if k not in consolidated:\n            consolidated[k] = a\n        else:\n            prev_upd = parse_ts(consolidated[k][\"updated_ready_time\"])\n            if upd > prev_upd:\n                consolidated[k] = a\n\n    notices = []\n    for (table_id, ticket_id), a in sorted(consolidated.items(), key=lambda x: (x[0][0], x[0][1])):\n        orig = parse_ts(a[\"original_quote_time\"])\n        upd = parse_ts(a[\"updated_ready_time\"])\n        dmin = delay_minutes(orig, upd)\n\n        proactive = bool(a.get(\"proactive_required\", False))\n        inquiries = int(a.get(\"inquiry_count_recent\", 0))\n\n        send = (proactive and dmin > 0) or ((not proactive) and inquiries > 0)\n\n        sev = severity_for(dmin)\n        tone = tone_for(a.get(\"sentiment\", \"neutral\"))\n\n        safety_flags = list(a.get(\"quality_or_safety_flags\", []))\n        esc_req, esc_to = escalation(a.get(\"sentiment\", \"neutral\"), inquiries, sev, safety_flags)\n\n        comp = comp_for(sev)\n        if sev == \"SEVERE\":\n            comp = \"NONE\"\n\n        fu_req, fu_in = follow_up(sev, esc_req)\n\n        reason_text = (a.get(\"reason\") or \"\").strip()\n        reason_included = bool(reason_text)\n\n        menu_q = list(a.get(\"menu_questions\", []))\n        menu_redirect = \"ROUTE_TO_SERVER\" if len(menu_q) > 0 else \"NONE\"\n\n        notices.append(\n            {\n                \"table_id\": table_id,\n                \"ticket_id\": ticket_id,\n                \"send\": bool(send),\n                \"delay_minutes\": dmin,\n                \"severity\": sev,\n                \"tone_code\": tone,\n                \"timing_phrase_code\": \"BY_TIMESTAMP\",\n                \"reason_included\": reason_included,\n                \"apology_required\": dmin > 0,\n                \"appreciation_required\": dmin > 0,\n                \"comp_code\": comp,\n                \"escalation_required\": bool(esc_req),\n                \"escalate_to\": esc_to,\n                \"follow_up_required\": bool(fu_req),\n                \"follow_up_in_min\": fu_in,\n                \"staff_actions\": staff_actions(list(a.get(\"service_requests\", []))),\n                \"menu_redirect\": menu_redirect,\n            }\n        )\n\n    # Only return notices that are meant to be sent\n    notices = [n for n in notices if n[\"send\"]]\n    return {\"notices\": notices}\n",
+  "test_cases": [
+    {
+      "input": {
+        "now": "2025-06-14T19:05:00",
+        "alerts": [
+          {
+            "table_id": "T1",
+            "ticket_id": "K100",
+            "original_quote_time": "2025-06-14T19:00:00",
+            "updated_ready_time": "2025-06-14T19:04:00",
+            "reason": "The grill is briefly backed up.",
+            "sentiment": "neutral",
+            "inquiry_count_recent": 0,
+            "service_requests": [],
+            "menu_questions": [],
+            "quality_or_safety_flags": [],
+            "proactive_required": true
+          }
+        ]
+      },
+      "expected_output": {
+        "notices": [
+          {
+            "table_id": "T1",
+            "ticket_id": "K100",
+            "send": true,
+            "delay_minutes": 4,
+            "severity": "MILD",
+            "tone_code": "FRIENDLY",
+            "timing_phrase_code": "BY_TIMESTAMP",
+            "reason_included": true,
+            "apology_required": true,
+            "appreciation_required": true,
+            "comp_code": "BREAD_WATER",
+            "escalation_required": false,
+            "escalate_to": "NONE",
+            "follow_up_required": false,
+            "follow_up_in_min": null,
+            "staff_actions": [],
+            "menu_redirect": "NONE"
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "now": "2025-06-14T19:10:00",
+        "alerts": [
+          {
+            "table_id": "T2",
+            "ticket_id": "K101",
+            "original_quote_time": "2025-06-14T19:00:00",
+            "updated_ready_time": "2025-06-14T19:10:00",
+            "reason": "We had a brief station backlog.",
+            "sentiment": "impatient",
+            "inquiry_count_recent": 1,
+            "service_requests": [
+              "water"
+            ],
+            "menu_questions": [],
+            "quality_or_safety_flags": [],
+            "proactive_required": true
+          }
+        ]
+      },
+      "expected_output": {
+        "notices": [
+          {
+            "table_id": "T2",
+            "ticket_id": "K101",
+            "send": true,
+            "delay_minutes": 10,
+            "severity": "MODERATE",
+            "tone_code": "REASSURING",
+            "timing_phrase_code": "BY_TIMESTAMP",
+            "reason_included": true,
+            "apology_required": true,
+            "appreciation_required": true,
+            "comp_code": "DRINK_APP",
+            "escalation_required": false,
+            "escalate_to": "NONE",
+            "follow_up_required": true,
+            "follow_up_in_min": 5,
+            "staff_actions": [
+              "BRING_WATER"
+            ],
+            "menu_redirect": "NONE"
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "now": "2025-06-14T19:20:00",
+        "alerts": [
+          {
+            "table_id": "T3",
+            "ticket_id": "K102",
+            "original_quote_time": "2025-06-14T19:00:00",
+            "updated_ready_time": "2025-06-14T19:20:00",
+            "reason": "Refires ahead of your ticket.",
+            "sentiment": "frustrated",
+            "inquiry_count_recent": 2,
+            "service_requests": [
+              "napkins"
+            ],
+            "menu_questions": [],
+            "quality_or_safety_flags": [],
+            "proactive_required": true
+          }
+        ]
+      },
+      "expected_output": {
+        "notices": [
+          {
+            "table_id": "T3",
+            "ticket_id": "K102",
+            "send": true,
+            "delay_minutes": 20,
+            "severity": "MAJOR",
+            "tone_code": "APOLOGETIC",
+            "timing_phrase_code": "BY_TIMESTAMP",
+            "reason_included": true,
+            "apology_required": true,
+            "appreciation_required": true,
+            "comp_code": "DESSERT",
+            "escalation_required": false,
+            "escalate_to": "NONE",
+            "follow_up_required": true,
+            "follow_up_in_min": 3,
+            "staff_actions": [
+              "BRING_NAPKINS"
+            ],
+            "menu_redirect": "NONE"
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "now": "2025-06-14T19:31:00",
+        "alerts": [
+          {
+            "table_id": "T4",
+            "ticket_id": "K103",
+            "original_quote_time": "2025-06-14T19:00:00",
+            "updated_ready_time": "2025-06-14T19:30:00",
+            "reason": "Behind on grill line.",
+            "sentiment": "neutral",
+            "inquiry_count_recent": 0,
+            "service_requests": [],
+            "menu_questions": [],
+            "quality_or_safety_flags": [],
+            "proactive_required": true
+          }
+        ]
+      },
+      "expected_output": {
+        "notices": [
+          {
+            "table_id": "T4",
+            "ticket_id": "K103",
+            "send": true,
+            "delay_minutes": 30,
+            "severity": "SEVERE",
+            "tone_code": "FRIENDLY",
+            "timing_phrase_code": "BY_TIMESTAMP",
+            "reason_included": true,
+            "apology_required": true,
+            "appreciation_required": true,
+            "comp_code": "NONE",
+            "escalation_required": true,
+            "escalate_to": "MANAGER",
+            "follow_up_required": true,
+            "follow_up_in_min": 2,
+            "staff_actions": [],
+            "menu_redirect": "NONE"
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "now": "2025-06-14T19:34:00",
+        "alerts": [
+          {
+            "table_id": "T5",
+            "ticket_id": "K104",
+            "original_quote_time": "2025-06-14T19:20:00",
+            "updated_ready_time": "2025-06-14T19:39:00",
+            "reason": "The grill is backed up tonight.",
+            "sentiment": "angry",
+            "inquiry_count_recent": 3,
+            "service_requests": [],
+            "menu_questions": [
+              "Are the truffle fries gluten-free?"
+            ],
+            "quality_or_safety_flags": [],
+            "proactive_required": false
+          }
+        ]
+      },
+      "expected_output": {
+        "notices": [
+          {
+            "table_id": "T5",
+            "ticket_id": "K104",
+            "send": true,
+            "delay_minutes": 19,
+            "severity": "MAJOR",
+            "tone_code": "APOLOGETIC",
+            "timing_phrase_code": "BY_TIMESTAMP",
+            "reason_included": true,
+            "apology_required": true,
+            "appreciation_required": true,
+            "comp_code": "DESSERT",
+            "escalation_required": true,
+            "escalate_to": "MANAGER",
+            "follow_up_required": true,
+            "follow_up_in_min": 2,
+            "staff_actions": [],
+            "menu_redirect": "ROUTE_TO_SERVER"
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "now": "2025-06-14T19:40:00",
+        "alerts": [
+          {
+            "table_id": "T6",
+            "ticket_id": "K105",
+            "original_quote_time": "2025-06-14T19:30:00",
+            "updated_ready_time": "2025-06-14T19:38:00",
+            "reason": "Waiting on sauce swap confirmation.",
+            "sentiment": "frustrated",
+            "inquiry_count_recent": 2,
+            "service_requests": [
+              "water",
+              "napkins"
+            ],
+            "menu_questions": [
+              "Does the truffle sauce contain flour?"
+            ],
+            "quality_or_safety_flags": [
+              "allergy"
+            ],
+            "proactive_required": true
+          }
+        ]
+      },
+      "expected_output": {
+        "notices": [
+          {
+            "table_id": "T6",
+            "ticket_id": "K105",
+            "send": true,
+            "delay_minutes": 8,
+            "severity": "MODERATE",
+            "tone_code": "APOLOGETIC",
+            "timing_phrase_code": "BY_TIMESTAMP",
+            "reason_included": true,
+            "apology_required": true,
+            "appreciation_required": true,
+            "comp_code": "DRINK_APP",
+            "escalation_required": true,
+            "escalate_to": "MANAGER",
+            "follow_up_required": true,
+            "follow_up_in_min": 2,
+            "staff_actions": [
+              "BRING_WATER",
+              "BRING_NAPKINS"
+            ],
+            "menu_redirect": "ROUTE_TO_SERVER"
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "now": "2025-06-14T19:12:00",
+        "alerts": [
+          {
+            "table_id": "T7",
+            "ticket_id": "K106",
+            "original_quote_time": "2025-06-14T19:00:00",
+            "updated_ready_time": "2025-06-14T19:05:00",
+            "reason": "Safety reset slowed the grill start.",
+            "sentiment": "happy",
+            "inquiry_count_recent": 0,
+            "service_requests": [
+              "condiments"
+            ],
+            "menu_questions": [],
+            "quality_or_safety_flags": [],
+            "proactive_required": true
+          }
+        ]
+      },
+      "expected_output": {
+        "notices": [
+          {
+            "table_id": "T7",
+            "ticket_id": "K106",
+            "send": true,
+            "delay_minutes": 5,
+            "severity": "MILD",
+            "tone_code": "FRIENDLY",
+            "timing_phrase_code": "BY_TIMESTAMP",
+            "reason_included": true,
+            "apology_required": true,
+            "appreciation_required": true,
+            "comp_code": "BREAD_WATER",
+            "escalation_required": false,
+            "escalate_to": "NONE",
+            "follow_up_required": false,
+            "follow_up_in_min": null,
+            "staff_actions": [
+              "BRING_CONDIMENTS"
+            ],
+            "menu_redirect": "NONE"
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "now": "2025-06-14T19:25:00",
+        "alerts": [
+          {
+            "table_id": "T8",
+            "ticket_id": "K107",
+            "original_quote_time": "2025-06-14T19:10:00",
+            "updated_ready_time": "2025-06-14T19:26:00",
+            "reason": "Pacing mains to synchronize plates.",
+            "sentiment": "neutral",
+            "inquiry_count_recent": 0,
+            "service_requests": [],
+            "menu_questions": [],
+            "quality_or_safety_flags": [],
+            "proactive_required": true
+          }
+        ]
+      },
+      "expected_output": {
+        "notices": [
+          {
+            "table_id": "T8",
+            "ticket_id": "K107",
+            "send": true,
+            "delay_minutes": 16,
+            "severity": "MAJOR",
+            "tone_code": "FRIENDLY",
+            "timing_phrase_code": "BY_TIMESTAMP",
+            "reason_included": true,
+            "apology_required": true,
+            "appreciation_required": true,
+            "comp_code": "DESSERT",
+            "escalation_required": false,
+            "escalate_to": "NONE",
+            "follow_up_required": true,
+            "follow_up_in_min": 3,
+            "staff_actions": [],
+            "menu_redirect": "NONE"
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "now": "2025-06-14T19:06:00",
+        "alerts": [
+          {
+            "table_id": "T9",
+            "ticket_id": "K108",
+            "original_quote_time": "2025-06-14T19:00:00",
+            "updated_ready_time": "2025-06-14T19:03:00",
+            "reason": "Minor backlog.",
+            "sentiment": "neutral",
+            "inquiry_count_recent": 0,
+            "service_requests": [],
+            "menu_questions": [],
+            "quality_or_safety_flags": [],
+            "proactive_required": true
+          },
+          {
+            "table_id": "T9",
+            "ticket_id": "K108",
+            "original_quote_time": "2025-06-14T19:00:00",
+            "updated_ready_time": "2025-06-14T19:07:00",
+            "reason": "Backlog increased.",
+            "sentiment": "impatient",
+            "inquiry_count_recent": 0,
+            "service_requests": [
+              "water",
+              "music too loud"
+            ],
+            "menu_questions": [],
+            "quality_or_safety_flags": [],
+            "proactive_required": true
+          }
+        ]
+      },
+      "expected_output": {
+        "notices": [
+          {
+            "table_id": "T9",
+            "ticket_id": "K108",
+            "send": true,
+            "delay_minutes": 7,
+            "severity": "MODERATE",
+            "tone_code": "REASSURING",
+            "timing_phrase_code": "BY_TIMESTAMP",
+            "reason_included": true,
+            "apology_required": true,
+            "appreciation_required": true,
+            "comp_code": "DRINK_APP",
+            "escalation_required": false,
+            "escalate_to": "NONE",
+            "follow_up_required": true,
+            "follow_up_in_min": 5,
+            "staff_actions": [
+              "BRING_WATER",
+              "ACK_AND_ROUTE"
+            ],
+            "menu_redirect": "NONE"
+          }
+        ]
+      }
+    }
+  ],
+  "timeout_seconds": 120
+}

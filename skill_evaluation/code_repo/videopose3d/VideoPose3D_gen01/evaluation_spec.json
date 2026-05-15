@@ -1,0 +1,28 @@
+{
+  "task_id": "VideoPose3D_gen01",
+  "evaluation_type": "heuristic",
+  "output_kind": "json",
+  "task_family": "detection_or_classification",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "json_parse",
+    "json_schema",
+    "field_constraints"
+  ],
+  "thresholds": {
+    "exact_frame_count": 70,
+    "exact_joint_count": 17,
+    "min_frame_index": 0,
+    "max_frame_index": 69,
+    "coordinate_dimensions": 3
+  },
+  "required_outputs": [
+    "causal_poses_3d.json"
+  ],
+  "pass_input_dir": false,
+  "notes": "Validates causal processing by checking exact 1:1 frame correspondence (70 input frames → 70 output frames). Schema validation ensures each frame entry contains frame_index and 3D coordinates for all 17 Human3.6M joints. Field constraints verify sequential frame indices (0-69), correct joint count per frame, and 3D coordinate format (numeric arrays of length 3). No reference needed as validation focuses on structural correctness and causal mode compliance rather than pose accuracy."
+}

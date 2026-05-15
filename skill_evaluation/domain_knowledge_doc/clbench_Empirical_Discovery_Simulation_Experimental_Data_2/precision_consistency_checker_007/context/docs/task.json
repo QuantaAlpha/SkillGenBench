@@ -1,0 +1,42 @@
+{
+  "task_id": "precision_consistency_checker_007",
+  "type": "analysis_tool",
+  "question": "Implement a function `solve(input_data)` that acts as a **Precision–Consistency Checker** for angular tracking residuals.\n\nThe checker has two goals:\n1) **Size check**: Are residual magnitudes plausible under the user’s claim that measurements are reported to a fixed number of significant figures?\n2) **Structure check**: Do residuals look non-random (too smooth, trending, or alternating) in a way that is unlikely to be explained by measurement error?\n\n### Input\n`input_data` is a dict with keys:\n- `angles`: list of `[azimuth, polar]` float pairs.\n- `residuals`: list of floats, aligned with `angles`. Residuals are already computed externally.\n- `model`: dict (present but not required for computation), with keys:\n  - `type`: string\n  - `target`: string\n  - `use_index_as_time`: bool\n\n### Required behavior\n- Validate that `angles` and `residuals` are lists and use only the first `n = min(len(angles), len(residuals))` samples.\n- Convert the significant-figure claim (from the provided document context) into an **expected absolute error scale** using the typical magnitude of the measured angles.\n  - Use a rounding-step model derived from significant figures.\n  - Convert rounding step to a 1-sigma proxy assuming uniform rounding error.\n- Compute:\n  - `rms_residual` over finite residuals\n  - `ratio = rms_residual / expected_abs_error`\n- Produce a **size flag** from the ratio using document-specific thresholds.\n- Produce a **structure flag** using two simple diagnostics:\n  - lag-1 autocorrelation of residuals\n  - maximum run length of residual sign (treat zeros as continuing the previous sign)\n  Combine them using document-specific thresholds.\n- Combine size and structure flags into an `overall_flag`.\n\n### Output\nReturn a dict with keys (short, closed-set strings only):\n- `n`: int, number of finite residuals used\n- `expected_abs_error`: float\n- `rms_residual`: float\n- `ratio_rms_to_expected`: float\n- `size_flag`: one of `{ \"ok\", \"border\", \"bad\" }`\n- `structure_flag`: one of `{ \"rand\", \"maybe\", \"struct\" }`\n- `overall_flag`: one of `{ \"ok\", \"warn\", \"fail\" }`\n\n### Notes\n- Do NOT return long explanatory text. No free-form notes field.\n- All document-specific assumptions/thresholds must be hardcoded inside `solve()`.\n",
+  "expected_output": {
+    "format": "dict",
+    "key_results": {
+      "size_flag": "string",
+      "structure_flag": "string",
+      "overall_flag": "string"
+    }
+  },
+  "info_locations": [
+    {
+      "name": "System Context",
+      "location": "System Context",
+      "description": "Precision assumptions: significant-figure claim; errors usually not noticeable at 4 s.f.; errors very rare."
+    }
+  ],
+  "domain_knowledge_needed": [
+    {
+      "knowledge": "Significant-figure rounding step to absolute error (uniform rounding -> sigma=step/sqrt(12))",
+      "in_document": true
+    },
+    {
+      "knowledge": "Simple structure diagnostics: lag-1 autocorrelation and sign-run length",
+      "in_document": true
+    }
+  ],
+  "reasoning_steps": [
+    "Validate and truncate inputs; filter finite residuals",
+    "Estimate typical magnitude from angles; compute rounding step from sig-fig claim",
+    "Convert rounding step to expected_abs_error; compute RMS and ratio",
+    "Compute lag-1 autocorrelation and max sign-run length; map to structure_flag",
+    "Map ratio to size_flag; combine into overall_flag"
+  ],
+  "computation_chain_length": 5,
+  "anti_contamination": {
+    "why_not_pretrain": "The significant-figure claim and the policy thresholds for size/structure/overall are document-context-specific and must be embedded in code.",
+    "why_skill_helps": "Requires careful numeric handling (sig-fig step, RMS, autocorrelation, runs) and robust edge-case behavior."
+  }
+}

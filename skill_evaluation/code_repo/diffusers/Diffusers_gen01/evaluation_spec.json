@@ -1,0 +1,26 @@
+{
+  "task_id": "Diffusers_gen01",
+  "evaluation_type": "heuristic",
+  "output_kind": "image",
+  "task_family": "artifact_transform",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "image_open",
+    "image_dimensions",
+    "niqe"
+  ],
+  "thresholds": {
+    "width": 8192,
+    "height": 6132,
+    "niqe_max": 8.0
+  },
+  "required_outputs": [
+    "upscaled_output.png"
+  ],
+  "pass_input_dir": false,
+  "notes": "Evaluation verifies exact 4x upscaling dimensions (8192×6132) and uses NIQE as a no-reference quality metric to ensure the output exhibits characteristics of diffusion-based super-resolution rather than simple interpolation. NIQE threshold set to 8.0 to ensure reasonable perceptual quality. The combination of exact dimension checking and quality assessment provides confidence that proper diffusion-based upscaling was performed."
+}

@@ -1,0 +1,57 @@
+{
+  "task_id": "playoff_micro_usage_extractor_001",
+  "type": "function_based_extraction",
+  "question": "Implement a function `solve(payload)` that acts as a **Playoff micro-usage extractor**.\n\nINPUT: a dict `payload` with keys:\n- `query_type` (string): selects which document procedure to apply.\n- `dataset` (string): raw text blob containing interleaved sections/tables from the reference document.\n- `constraints` (object): optional flags that modify eligibility:\n  - `require_playoff_participation` (bool): if true, only include entities that meet the document’s playoff participation criterion.\n  - `exclude_injured_roster_only` (bool): if true, exclude players that appear only as injured roster entries and have no playoff stat line.\n\nOUTPUT: a dict with keys:\n- `result` (object) with:\n  - `players` (array): selected players in the document-defined order for the query type. Each player object has:\n    - `name` (string)\n    - `total_minutes` (number)\n    - `minutes_components` (object): the two multiplicands used by the document’s minutes computation procedure\n    - `tie_group` (string|null): non-null only if the document’s tie policy requires grouping\n  - `notes` (array of strings): includes any tie acknowledgements required by the document.\n- `message` (string): a natural-language response that MUST follow the document’s response-wrapper conventions:\n  - required opening phrase\n  - required fallback sentence if the query type is unavailable\n  - required ending tagline if an answer is provided\n  - typography rules: player names italicized; numeric stats bolded\n\nRULES (must be derived from the provided document text in `dataset`):\n- Determine eligibility using the document’s playoff participation criterion (as implied by the playoff statistics table) and any provided `constraints`.\n- Compute each eligible player’s total minutes using the document’s specified aggregation method from the playoff statistics table (using exactly two fields and their combination).\n- For the supported query type that requests the fewest-minute players, select the bottom-N players; if a tie occurs at the cutoff boundary, include all tied players and add a tie note.\n- Order the selected players according to the document’s ordering guidance for this query type.\n- If the document indicates the answer is unavailable for the given `query_type`, return empty `result.players`, empty `result.notes`, and produce the document-mandated fallback sentence in `message` while still respecting wrapper constraints.\n\nYour implementation must rely only on information present in `dataset` and the document’s conventions; do not use external sports knowledge.",
+  "expected_output": {
+    "format": "dict",
+    "key_results": {
+      "result.players": "array",
+      "result.notes": "array",
+      "message": "string"
+    }
+  },
+  "info_locations": [
+    {
+      "name": "System Context",
+      "location": "Section: CL-Bench ... / Lifestyle (chunk 1/9)",
+      "description": "Mandated opening phrase, fallback sentence, ending tagline, and typography rules."
+    },
+    {
+      "name": "Playoffs player statistics table",
+      "location": "Sections with 'Playoffs\\nDenver Nuggets statistics' (chunks 3/9, 6/9, 9/9)",
+      "description": "Defines playoff participation (GP present) and provides GP and MPG used to compute total minutes."
+    },
+    {
+      "name": "Question 3 prompt",
+      "location": "Section: Question 3 (chunk 7/9)",
+      "description": "Defines the supported query type requesting three players with fewest playoff minutes."
+    }
+  ],
+  "domain_knowledge_needed": [
+    {
+      "knowledge": "Exact wrapper phrases and typography requirements",
+      "in_document": true
+    },
+    {
+      "knowledge": "Playoff participation criterion and minutes computation method (GP × MPG)",
+      "in_document": true
+    },
+    {
+      "knowledge": "Tie handling at cutoff boundary and ordering convention",
+      "in_document": true
+    }
+  ],
+  "reasoning_steps": [
+    "Parse wrapper rules from System Context",
+    "Parse playoff stats rows and extract GP/MPG per player",
+    "Apply eligibility constraints (played in playoffs; optional injured-only exclusion)",
+    "Compute total minutes via document formula",
+    "Select bottom-N with tie expansion and order per document guidance",
+    "Render message with required wrapper and typography"
+  ],
+  "computation_chain_length": 6,
+  "anti_contamination": {
+    "why_not_pretrain": "Exact wrapper phrases, formatting, and the specific GP×MPG aggregation and tie policy must match the provided document; these are not reliably inferable without it.",
+    "why_skill_helps": "Requires robust text parsing, ranking with tie expansion, and strict output formatting."
+  }
+}

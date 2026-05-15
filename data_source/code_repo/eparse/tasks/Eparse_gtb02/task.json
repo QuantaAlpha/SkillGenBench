@@ -1,0 +1,14 @@
+{
+  "task_id": "Eparse_gtb02",
+  "source": "code_repo",
+  "repo_name": "Eparse",
+  "repo_slug": "eparse",
+  "collection_slug": "eparse",
+  "skill_scope": "task",
+  "available_modes": [
+    "good_skill"
+  ],
+  "submission_kind": "script",
+  "submission_target_file": "",
+  "expected_output_file": "eparse_cells.jsonl",
+}

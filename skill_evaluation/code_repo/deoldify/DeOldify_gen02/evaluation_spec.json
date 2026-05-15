@@ -1,0 +1,30 @@
+{
+  "task_id": "DeOldify_gen02",
+  "evaluation_type": "heuristic",
+  "output_kind": "image",
+  "task_family": "artifact_generation",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "image_open",
+    "image_dimensions",
+    "niqe"
+  ],
+  "thresholds": {
+    "width": 640,
+    "height": 480,
+    "channels": 3,
+    "mode": "RGB",
+    "niqe_max": 8.0,
+    "red_blue_ratio_min": 1.15,
+    "channel_variance_min": 100.0
+  },
+  "required_outputs": [
+    "colorized_portrait.png"
+  ],
+  "pass_input_dir": false,
+  "notes": "Heuristic evaluation verifies: (1) valid PNG with 640×480 RGB format, (2) natural warm skin tones via red/blue channel ratio check (red > blue by 15%+ in skin regions), (3) actual colorization via inter-channel variance (not grayscale conversion), (4) perceptual quality via NIQE score. The red_blue_ratio_min threshold ensures absence of blue color bias in portrait regions. Histogram_similarity metric used to verify color distribution sanity and detect grayscale-to-RGB conversions."
+}

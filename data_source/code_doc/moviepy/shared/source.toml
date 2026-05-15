@@ -1,0 +1,6 @@
+[source]
+source = "code_doc"
+repo_name = "moviepy"
+repo_slug = "moviepy"
+collection_slug = "moviepy"
+skill_scope = "task"

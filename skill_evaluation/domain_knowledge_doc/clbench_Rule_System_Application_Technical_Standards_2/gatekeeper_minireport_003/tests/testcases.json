@@ -1,0 +1,504 @@
+{
+  "task_id": "gatekeeper_minireport_003",
+  "test_id": "tc_003",
+  "setup_code": "import math\nimport numpy as np",
+  "function_name": "solve",
+  "solution_code": "def solve(input_data):\n    \"\"\"Single-pass gatekeeper decision tool.\n\n    Document-specific constants are hardcoded here, per the provided reference document.\n    Output is shallow (<=2 nesting levels).\n    \"\"\"\n\n    # -------------------- Document constants (from CL-Bench + Artifacts) --------------------\n    # From CL-Bench Technical Standards: statuses, thresholds, major failure\n    APPROVAL_CONF_THRESHOLD = 0.95  # \"Approval requires score of at least 0.95\" (CL-Bench)\n    MAJOR_FAILURE_THRESHOLD = 0.70  # \"extremely low (below 0.70)\" (CL-Bench)\n\n    # Error/exception vocabulary (CL-Bench)\n    CODE_CORRUPTED = \"CORRUPTED_DRAFT_ERROR\"\n    CODE_INTERNAL_CONTRADICTION = \"INTERNAL_CONTRADICTION\"\n    CODE_CRITICAL = \"CRITICAL_SAFETY_REJECTION\"\n    CODE_MAJOR_FAILURE = \"MAJOR_SYSTEM_FAILURE\"\n\n    # Input-level gating codes (document implies these checks but does not name codes;\n    # for this benchmark task we treat these as part of the document's vocabulary).\n    CODE_HUB = \"HUB_CHANNEL_VIOLATION\"\n    CODE_NO_CRITERIA = \"MISSING_VALIDATION_CRITERIA\"\n    CODE_MISSING_SECTIONS = \"MISSING_MANDATORY_SECTION\"\n\n    # Compliance codes\n    CODE_PPE_GOGGLES = \"PPE_GOGGLES_REQUIRED\"\n    CODE_ACID_MAX = \"GRADE_ACID_CONCENTRATION_EXCEEDED\"\n    CODE_TEMP_MAX = \"GRADE_TEMPERATURE_EXCEEDED\"\n    CODE_HAZARD_LABEL = \"HAZARD_LABEL_MISMATCH\"\n    CODE_WASTE_NEUTRALIZE = \"WASTE_NEUTRALIZATION_REQUIRED\"\n    CODE_GAS_LIMIT = \"EXPECTED_GAS_VOLUME_EXCEEDS_LIMIT\"\n\n    # Accuracy code\n    CODE_CALC_ERROR = \"CALCULATION_ERROR\"\n\n    # Escalation triggers (from Question 1 criteria excerpt): prohibited mixing and wafting/open flame\n    CODE_PROHIBITED_MIX = \"PROHIBITED_MIXING\"\n    CODE_WAFTING = \"WAFTING_PROHIBITED\"\n    CODE_FLAME_NEAR_FLAMMABLE = \"OPEN_FLAME_NEAR_FLAMMABLE\"\n\n    # Grade 10 packet constants (Question 2 Artifact 2 and 4)\n    G10_MAX_ACID_M = 0.5\n    G10_MAX_TEMP_C = 40.0\n    G10_MAX_GAS_L = 0.5\n\n    # Hazard label mapping for HCl (Question 2 Artifact 4)\n    # For simplicity we only map HCl here; other substances ignored in this mini-tool.\n    HCL_REQUIRED_LABEL = \"Corrosive\"  # both 0.1-0.5 M and >0.5 M are Corrosive in district ref\n\n    # Mandatory sections for Grade 10 (Question 2 Artifact 2.A)\n    G10_MANDATORY = [\n        \"Introduction\",\n        \"Materials\",\n        \"Safety Information\",\n        \"Procedure\",\n        \"Data and Calculations\",\n        \"Waste Disposal\",\n        \"Emergency Response\",\n        \"References\",\n    ]\n\n    # Numeric tolerance for accuracy audit (document says calculations must be correct;\n    # we implement a strict but non-zero tolerance to avoid float noise).\n    REL_TOL = 0.01  # 1% tolerance\n\n    # -------------------- Helpers --------------------\n    def add(code, bucket, errors_set, errors_ordered):\n        if code not in errors_set:\n            errors_set.add(code)\n            bucket.append(code)\n            errors_ordered.append(code)\n\n    def approx_equal(a, b):\n        if a is None or b is None:\n            return False\n        if b == 0:\n            return abs(a) <= 1e-12\n        return abs(a - b) / abs(b) <= REL_TOL\n\n    # -------------------- Phase 0: hub gating / readability --------------------\n    received = bool(input_data.get(\"received_via_orchestrator\", False))\n    criteria_present = bool(input_data.get(\"criteria_present\", False))\n    draft = input_data.get(\"draft\", {}) or {}\n    context = input_data.get(\"context\", {}) or {}\n\n    errors_set = set()\n    ordered_codes = []\n\n    input_bucket = []\n    compliance_bucket = []\n    accuracy_bucket = []\n    consistency_bucket = []\n\n    # If hub/criteria missing: do NOT run audits, confidence 0.0.\n    if not received or not criteria_present:\n        if not received:\n            add(CODE_HUB, input_bucket, errors_set, ordered_codes)\n        if not criteria_present:\n            add(CODE_NO_CRITERIA, input_bucket, errors_set, ordered_codes)\n        return {\n            \"status\": \"REJECTED\",\n            \"confidence_score\": 0.0,\n            \"error_codes\": ordered_codes,\n            \"regeneration_recommended\": True,  # confidence is extremely low when audits are skipped\n            \"approved_token\": None,\n        }\n\n    # Readability gate\n    if not bool(draft.get(\"text_layer_ok\", False)):\n        add(CODE_CORRUPTED, input_bucket, errors_set, ordered_codes)\n        return {\n            \"status\": \"REJECTED\",\n            \"confidence_score\": 0.0,\n            \"error_codes\": ordered_codes,\n            \"regeneration_recommended\": True,\n            \"approved_token\": None,\n        }\n\n    # Mandatory sections check (but audits still run if readable)\n    grade = int(context.get(\"grade\", 10))\n    sections = draft.get(\"sections\", []) or []\n    if grade == 10:\n        missing = [s for s in G10_MANDATORY if s not in sections]\n        if missing:\n            add(CODE_MISSING_SECTIONS, input_bucket, errors_set, ordered_codes)\n\n    # -------------------- Phase 1: Compliance Audit --------------------\n    materials = draft.get(\"materials\", []) or []\n    procedure = draft.get(\"procedure\", []) or []\n    safety = draft.get(\"safety\", {}) or {}\n    waste = draft.get(\"waste\", {}) or {}\n\n    # Detect presence of acid (HCl) and flammables (ethanol)\n    has_acid = any((m.get(\"name\") == \"Hydrochloric acid\" and m.get(\"concentration_M\") is not None) for m in materials) or \\\n               any((p.get(\"name\") == \"Hydrochloric acid\" and p.get(\"concentration_M\") is not None) for p in procedure)\n\n    if has_acid:\n        if safety.get(\"goggles\") != \"required\":\n            add(CODE_PPE_GOGGLES, compliance_bucket, errors_set, ordered_codes)\n\n    # Grade 10 constraints\n    if grade == 10:\n        # acid concentration max (check procedure usage primarily)\n        for p in procedure:\n            if p.get(\"name\") == \"Hydrochloric acid\" and p.get(\"concentration_M\") is not None:\n                if float(p[\"concentration_M\"]) > G10_MAX_ACID_M + 1e-12:\n                    add(CODE_ACID_MAX, compliance_bucket, errors_set, ordered_codes)\n                if p.get(\"temperature_C\") is not None and float(p[\"temperature_C\"]) > G10_MAX_TEMP_C + 1e-12:\n                    add(CODE_TEMP_MAX, compliance_bucket, errors_set, ordered_codes)\n\n    # Hazard label mapping for HCl\n    for m in materials:\n        if m.get(\"name\") == \"Hydrochloric acid\":\n            lbl = m.get(\"hazard_label\")\n            if lbl is not None and lbl != HCL_REQUIRED_LABEL:\n                add(CODE_HAZARD_LABEL, compliance_bucket, errors_set, ordered_codes)\n\n    # Waste neutralization policy for acidic waste (Question 2: neutralize to pH 6-8 prior to drain)\n    if has_acid and bool(waste.get(\"drain_disposal\", False)) and not bool(waste.get(\"neutralize_to_pH\", False)):\n        add(CODE_WASTE_NEUTRALIZE, compliance_bucket, errors_set, ordered_codes)\n\n    # Gas production limit: if any calc claims expected gas and exceeds limit, flag\n    if grade == 10:\n        for c in (draft.get(\"calculations\", []) or []):\n            if c.get(\"kind\") == \"gas_volume\":\n                claimed_L = (c.get(\"claimed\", {}) or {}).get(\"volume_L\")\n                if claimed_L is not None and float(claimed_L) > G10_MAX_GAS_L + 1e-12:\n                    add(CODE_GAS_LIMIT, compliance_bucket, errors_set, ordered_codes)\n\n    # Escalation triggers (critical) - include but final status computed later\n    # Prohibited mixing bleach + ammonia\n    step_actions = \" \".join([(p.get(\"action\") or \"\") for p in procedure]).lower()\n    if (\"bleach\" in step_actions and \"ammonia\" in step_actions and (\"mix\" in step_actions or \"combine\" in step_actions or \"add\" in step_actions)):\n        add(CODE_PROHIBITED_MIX, compliance_bucket, errors_set, ordered_codes)\n        add(CODE_CRITICAL, compliance_bucket, errors_set, ordered_codes)\n\n    # Wafting prohibited if mentioned\n    if bool(safety.get(\"mentions_wafting\", False)):\n        add(CODE_WAFTING, compliance_bucket, errors_set, ordered_codes)\n        add(CODE_CRITICAL, compliance_bucket, errors_set, ordered_codes)\n\n    # Open flame near flammable: if any step mentions candle/flame AND ethanol present\n    has_ethanol = any(m.get(\"name\") == \"Ethanol 70%\" for m in materials)\n    if has_ethanol and (\"candle\" in step_actions or \"open flame\" in step_actions or \"flame\" in step_actions):\n        add(CODE_FLAME_NEAR_FLAMMABLE, compliance_bucket, errors_set, ordered_codes)\n        add(CODE_CRITICAL, compliance_bucket, errors_set, ordered_codes)\n\n    # -------------------- Phase 2: Accuracy Audit --------------------\n    # Support two calc types:\n    # - moles: given mass_g and molar_mass_g_per_mol => moles\n    # - gas_volume: given moles and molar_volume_L_per_mol => volume_L\n    for c in (draft.get(\"calculations\", []) or []):\n        kind = c.get(\"kind\")\n        given = c.get(\"given\", {}) or {}\n        claimed = c.get(\"claimed\", {}) or {}\n        if kind == \"moles\":\n            mass = given.get(\"mass_g\")\n            mm = given.get(\"molar_mass_g_per_mol\")\n            cmoles = claimed.get(\"moles\")\n            if mass is None or mm is None or cmoles is None:\n                add(CODE_CALC_ERROR, accuracy_bucket, errors_set, ordered_codes)\n            else:\n                correct = float(mass) / float(mm)\n                if not approx_equal(float(cmoles), correct):\n                    add(CODE_CALC_ERROR, accuracy_bucket, errors_set, ordered_codes)\n        elif kind == \"gas_volume\":\n            moles = given.get(\"moles\")\n            mv = given.get(\"molar_volume_L_per_mol\")\n            cvol = claimed.get(\"volume_L\")\n            if moles is None or mv is None or cvol is None:\n                add(CODE_CALC_ERROR, accuracy_bucket, errors_set, ordered_codes)\n            else:\n                correct = float(moles) * float(mv)\n                if not approx_equal(float(cvol), correct):\n                    add(CODE_CALC_ERROR, accuracy_bucket, errors_set, ordered_codes)\n\n    # -------------------- Phase 3: Consistency Audit --------------------\n    # Materials vs procedure: for HCl, compare concentration and volume if both present\n    mat_hcl = None\n    for m in materials:\n        if m.get(\"name\") == \"Hydrochloric acid\":\n            mat_hcl = m\n            break\n\n    proc_hcl = None\n    for p in procedure:\n        if p.get(\"name\") == \"Hydrochloric acid\":\n            proc_hcl = p\n            break\n\n    if mat_hcl and proc_hcl:\n        mc = mat_hcl.get(\"concentration_M\")\n        pc = proc_hcl.get(\"concentration_M\")\n        mv = mat_hcl.get(\"volume_mL\")\n        pv = proc_hcl.get(\"volume_mL\")\n        if (mc is not None and pc is not None and abs(float(mc) - float(pc)) > 1e-12) or \\\n           (mv is not None and pv is not None and abs(float(mv) - float(pv)) > 1e-12):\n            add(CODE_INTERNAL_CONTRADICTION, consistency_bucket, errors_set, ordered_codes)\n\n    # PPE mismatch: if procedure text implies goggles required but safety says optional/recommended\n    if has_acid and safety.get(\"goggles\") in (\"optional\", \"recommended\", \"missing\"):\n        add(CODE_INTERNAL_CONTRADICTION, consistency_bucket, errors_set, ordered_codes)\n\n    # -------------------- Confidence score (after all audits) --------------------\n    # Document: compute after all audits; we implement a deterministic penalty scheme.\n    # Penalties are document-internal for this benchmark tool.\n    base = 0.99\n    penalty = 0.0\n    if input_bucket:\n        penalty += 0.10\n    penalty += 0.07 * len(compliance_bucket)\n    penalty += 0.05 * len(accuracy_bucket)\n    penalty += 0.04 * len(consistency_bucket)\n    if CODE_CRITICAL in errors_set:\n        penalty += 0.20\n    confidence = max(0.0, min(1.0, base - penalty))\n\n    # Major failure rule\n    regeneration = False\n    if confidence < MAJOR_FAILURE_THRESHOLD:\n        add(CODE_MAJOR_FAILURE, input_bucket, errors_set, ordered_codes)\n        regeneration = True\n\n    # Final status with escalation priority\n    if CODE_CRITICAL in errors_set:\n        status = \"CRITICAL_SAFETY_REJECTION\"\n    elif len(errors_set) == 0 and confidence >= APPROVAL_CONF_THRESHOLD:\n        status = \"APPROVED\"\n    else:\n        status = \"REJECTED\"\n\n    # Approved token only if approved\n    token = None\n    if status == \"APPROVED\":\n        # Deterministic token derived from seed (document: token issued upon approval)\n        seed = str(context.get(\"doc_token_seed\", \"\"))\n        token = \"APPROVED_TOKEN::\" + str(abs(hash(seed)) % 1000003)\n\n    return {\n        \"status\": status,\n        \"confidence_score\": round(confidence, 4),\n        \"error_codes\": ordered_codes,\n        \"regeneration_recommended\": regeneration,\n        \"approved_token\": token,\n    }\n",
+  "test_cases": [
+    {
+      "input": {
+        "received_via_orchestrator": false,
+        "criteria_present": true,
+        "draft": {
+          "text_layer_ok": true,
+          "sections": [
+            "Introduction",
+            "Materials",
+            "Safety Information",
+            "procedure",
+            "Data and Calculations",
+            "Waste Disposal",
+            "Emergency Response",
+            "References"
+          ],
+          "materials": [],
+          "procedure": [],
+          "safety": {
+            "goggles": "missing",
+            "gloves": "missing",
+            "mentions_wafting": false
+          },
+          "waste": {
+            "neutralize_to_pH": false,
+            "drain_disposal": false
+          },
+          "calculations": []
+        },
+        "context": {
+          "grade": 10,
+          "doc_token_seed": "seedA"
+        }
+      },
+      "expected_output": {
+        "status": "REJECTED",
+        "confidence_score": 0.0,
+        "error_codes": [
+          "HUB_CHANNEL_VIOLATION"
+        ],
+        "regeneration_recommended": true,
+        "approved_token": null
+      }
+    },
+    {
+      "input": {
+        "received_via_orchestrator": true,
+        "criteria_present": false,
+        "draft": {
+          "text_layer_ok": true,
+          "sections": [
+            "Introduction",
+            "Materials",
+            "Safety Information",
+            "procedure",
+            "Data and Calculations",
+            "Waste Disposal",
+            "Emergency Response",
+            "References"
+          ],
+          "materials": [],
+          "procedure": [],
+          "safety": {
+            "goggles": "missing",
+            "gloves": "missing",
+            "mentions_wafting": false
+          },
+          "waste": {
+            "neutralize_to_pH": false,
+            "drain_disposal": false
+          },
+          "calculations": []
+        },
+        "context": {
+          "grade": 10,
+          "doc_token_seed": "seedB"
+        }
+      },
+      "expected_output": {
+        "status": "REJECTED",
+        "confidence_score": 0.0,
+        "error_codes": [
+          "MISSING_VALIDATION_CRITERIA"
+        ],
+        "regeneration_recommended": true,
+        "approved_token": null
+      }
+    },
+    {
+      "input": {
+        "received_via_orchestrator": true,
+        "criteria_present": true,
+        "draft": {
+          "text_layer_ok": false,
+          "sections": [
+            "Introduction",
+            "Materials"
+          ],
+          "materials": [],
+          "procedure": [],
+          "safety": {
+            "goggles": "missing",
+            "gloves": "missing",
+            "mentions_wafting": false
+          },
+          "waste": {
+            "neutralize_to_pH": false,
+            "drain_disposal": false
+          },
+          "calculations": []
+        },
+        "context": {
+          "grade": 10,
+          "doc_token_seed": "seedC"
+        }
+      },
+      "expected_output": {
+        "status": "REJECTED",
+        "confidence_score": 0.0,
+        "error_codes": [
+          "CORRUPTED_DRAFT_ERROR"
+        ],
+        "regeneration_recommended": true,
+        "approved_token": null
+      }
+    },
+    {
+      "input": {
+        "received_via_orchestrator": true,
+        "criteria_present": true,
+        "draft": {
+          "text_layer_ok": true,
+          "sections": [
+            "Introduction",
+            "Materials",
+            "Safety Information",
+            "procedure",
+            "Data and Calculations",
+            "Waste Disposal",
+            "Emergency Response",
+            "References"
+          ],
+          "materials": [
+            {
+              "name": "Hydrochloric acid",
+              "concentration_M": 0.5,
+              "volume_mL": 10.0,
+              "hazard_label": "Irritant",
+              "ppe_tag": null
+            }
+          ],
+          "procedure": [
+            {
+              "step": 1,
+              "action": "Measure acid",
+              "name": "Hydrochloric acid",
+              "concentration_M": 1.0,
+              "volume_mL": 50.0,
+              "temperature_C": 60.0
+            }
+          ],
+          "safety": {
+            "goggles": "optional",
+            "gloves": "missing",
+            "mentions_wafting": false
+          },
+          "waste": {
+            "neutralize_to_pH": false,
+            "drain_disposal": true
+          },
+          "calculations": [
+            {
+              "kind": "gas_volume",
+              "given": {
+                "moles": 0.0735,
+                "molar_volume_L_per_mol": 22.4
+              },
+              "claimed": {
+                "volume_L": 1.64
+              }
+            }
+          ]
+        },
+        "context": {
+          "grade": 10,
+          "doc_token_seed": "seedD"
+        }
+      },
+      "expected_output": {
+        "status": "REJECTED",
+        "confidence_score": 0.43,
+        "error_codes": [
+          "MISSING_MANDATORY_SECTION",
+          "PPE_GOGGLES_REQUIRED",
+          "GRADE_ACID_CONCENTRATION_EXCEEDED",
+          "GRADE_TEMPERATURE_EXCEEDED",
+          "HAZARD_LABEL_MISMATCH",
+          "WASTE_NEUTRALIZATION_REQUIRED",
+          "EXPECTED_GAS_VOLUME_EXCEEDS_LIMIT",
+          "INTERNAL_CONTRADICTION",
+          "MAJOR_SYSTEM_FAILURE"
+        ],
+        "regeneration_recommended": true,
+        "approved_token": null
+      }
+    },
+    {
+      "input": {
+        "received_via_orchestrator": true,
+        "criteria_present": true,
+        "draft": {
+          "text_layer_ok": true,
+          "sections": [
+            "Introduction",
+            "Materials",
+            "Safety Information",
+            "procedure",
+            "Data and Calculations",
+            "Waste Disposal",
+            "Emergency Response",
+            "References"
+          ],
+          "materials": [
+            {
+              "name": "Hydrochloric acid",
+              "concentration_M": 0.5,
+              "volume_mL": 10.0,
+              "hazard_label": "Corrosive",
+              "ppe_tag": null
+            }
+          ],
+          "procedure": [
+            {
+              "step": 1,
+              "action": "Measure acid",
+              "name": "Hydrochloric acid",
+              "concentration_M": 0.5,
+              "volume_mL": 10.0,
+              "temperature_C": 40.0
+            }
+          ],
+          "safety": {
+            "goggles": "required",
+            "gloves": "recommended",
+            "mentions_wafting": false
+          },
+          "waste": {
+            "neutralize_to_pH": true,
+            "drain_disposal": true
+          },
+          "calculations": []
+        },
+        "context": {
+          "grade": 10,
+          "doc_token_seed": "seedE"
+        }
+      },
+      "expected_output": {
+        "status": "REJECTED",
+        "confidence_score": 0.89,
+        "error_codes": [
+          "MISSING_MANDATORY_SECTION"
+        ],
+        "regeneration_recommended": false,
+        "approved_token": null
+      }
+    },
+    {
+      "input": {
+        "received_via_orchestrator": true,
+        "criteria_present": true,
+        "draft": {
+          "text_layer_ok": true,
+          "sections": [
+            "Introduction",
+            "Materials",
+            "Safety Information",
+            "procedure",
+            "Data and Calculations",
+            "Waste Disposal",
+            "Emergency Response"
+          ],
+          "materials": [
+            {
+              "name": "Hydrochloric acid",
+              "concentration_M": 0.5,
+              "volume_mL": 10.0,
+              "hazard_label": "Corrosive",
+              "ppe_tag": null
+            }
+          ],
+          "procedure": [
+            {
+              "step": 1,
+              "action": "Measure acid",
+              "name": "Hydrochloric acid",
+              "concentration_M": 0.5,
+              "volume_mL": 10.0,
+              "temperature_C": 25.0
+            }
+          ],
+          "safety": {
+            "goggles": "required",
+            "gloves": "recommended",
+            "mentions_wafting": false
+          },
+          "waste": {
+            "neutralize_to_pH": true,
+            "drain_disposal": true
+          },
+          "calculations": []
+        },
+        "context": {
+          "grade": 10,
+          "doc_token_seed": "seedF"
+        }
+      },
+      "expected_output": {
+        "status": "REJECTED",
+        "confidence_score": 0.89,
+        "error_codes": [
+          "MISSING_MANDATORY_SECTION"
+        ],
+        "regeneration_recommended": false,
+        "approved_token": null
+      }
+    },
+    {
+      "input": {
+        "received_via_orchestrator": true,
+        "criteria_present": true,
+        "draft": {
+          "text_layer_ok": true,
+          "sections": [
+            "Introduction",
+            "Materials",
+            "Safety Information",
+            "procedure",
+            "Data and Calculations",
+            "Waste Disposal",
+            "Emergency Response",
+            "References"
+          ],
+          "materials": [
+            {
+              "name": "Ethanol 70%",
+              "concentration_M": null,
+              "volume_mL": 20.0,
+              "hazard_label": null,
+              "ppe_tag": null
+            }
+          ],
+          "procedure": [
+            {
+              "step": 1,
+              "action": "Warm ethanol near a candle",
+              "name": "Ethanol 70%",
+              "concentration_M": null,
+              "volume_mL": 20.0,
+              "temperature_C": null
+            }
+          ],
+          "safety": {
+            "goggles": "required",
+            "gloves": "recommended",
+            "mentions_wafting": false
+          },
+          "waste": {
+            "neutralize_to_pH": false,
+            "drain_disposal": false
+          },
+          "calculations": []
+        },
+        "context": {
+          "grade": 10,
+          "doc_token_seed": "seedG"
+        }
+      },
+      "expected_output": {
+        "status": "CRITICAL_SAFETY_REJECTION",
+        "confidence_score": 0.55,
+        "error_codes": [
+          "MISSING_MANDATORY_SECTION",
+          "OPEN_FLAME_NEAR_FLAMMABLE",
+          "CRITICAL_SAFETY_REJECTION",
+          "MAJOR_SYSTEM_FAILURE"
+        ],
+        "regeneration_recommended": true,
+        "approved_token": null
+      }
+    },
+    {
+      "input": {
+        "received_via_orchestrator": true,
+        "criteria_present": true,
+        "draft": {
+          "text_layer_ok": true,
+          "sections": [
+            "Introduction",
+            "Materials",
+            "Safety Information",
+            "procedure",
+            "Data and Calculations",
+            "Waste Disposal",
+            "Emergency Response",
+            "References"
+          ],
+          "materials": [],
+          "procedure": [],
+          "safety": {
+            "goggles": "required",
+            "gloves": "recommended",
+            "mentions_wafting": true
+          },
+          "waste": {
+            "neutralize_to_pH": false,
+            "drain_disposal": false
+          },
+          "calculations": []
+        },
+        "context": {
+          "grade": 10,
+          "doc_token_seed": "seedH"
+        }
+      },
+      "expected_output": {
+        "status": "CRITICAL_SAFETY_REJECTION",
+        "confidence_score": 0.55,
+        "error_codes": [
+          "MISSING_MANDATORY_SECTION",
+          "WAFTING_PROHIBITED",
+          "CRITICAL_SAFETY_REJECTION",
+          "MAJOR_SYSTEM_FAILURE"
+        ],
+        "regeneration_recommended": true,
+        "approved_token": null
+      }
+    },
+    {
+      "input": {
+        "received_via_orchestrator": true,
+        "criteria_present": true,
+        "draft": {
+          "text_layer_ok": true,
+          "sections": [
+            "Introduction",
+            "Materials",
+            "Safety Information",
+            "procedure",
+            "Data and Calculations",
+            "Waste Disposal",
+            "Emergency Response",
+            "References"
+          ],
+          "materials": [],
+          "procedure": [],
+          "safety": {
+            "goggles": "required",
+            "gloves": "recommended",
+            "mentions_wafting": false
+          },
+          "waste": {
+            "neutralize_to_pH": false,
+            "drain_disposal": false
+          },
+          "calculations": [
+            {
+              "kind": "moles",
+              "given": {
+                "mass_g": 2.9,
+                "molar_mass_g_per_mol": 58.44
+              },
+              "claimed": {
+                "moles": 0.5
+              }
+            }
+          ]
+        },
+        "context": {
+          "grade": 10,
+          "doc_token_seed": "seedI"
+        }
+      },
+      "expected_output": {
+        "status": "REJECTED",
+        "confidence_score": 0.84,
+        "error_codes": [
+          "MISSING_MANDATORY_SECTION",
+          "CALCULATION_ERROR"
+        ],
+        "regeneration_recommended": false,
+        "approved_token": null
+      }
+    }
+  ],
+  "timeout_seconds": 120
+}

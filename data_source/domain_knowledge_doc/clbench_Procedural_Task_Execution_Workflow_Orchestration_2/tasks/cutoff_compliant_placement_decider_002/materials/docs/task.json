@@ -1,0 +1,55 @@
+{
+  "task_id": "cutoff_compliant_placement_decider_002",
+  "type": "decision_function",
+  "question": "Implement a function `solve(input_data)` that acts as a **Cutoff-Compliant Placement Manager**.\n\nYou must output exactly one placement instruction (or an error outcome) for an inbound lot by following the document-mandated workflow order and gatekeeping.\n\nINPUT: a dict with keys:\n- 'packet_json': dict — placement request packet with:\n  - 'lot_ID': str\n  - 'data_cutoff_date': str (YYYY-MM-DD)\n  - 'product_specs': dict containing required physics inputs:\n    - mass field may appear as either 'mass' or 'mass_kg' (number)\n    - 'dimensions_m': dict with 'length','width','height' (numbers)\n    - 'center_of_mass_m': dict with 'x','y','z' (numbers)\n  - 'shelf_layout': dict describing constraints and candidate coordinates. It may be in either of these shapes:\n    - Shape A (slot list): 'available_zones' is a list of dicts each with:\n      - 'coordinate': str\n      - either 'slot_inner_m' or 'slot_volume_m' or 'slot_dims_m' (dict with 'length','width','height')\n      - optional eligibility flags: 'status' (e.g., 'available'/'reserved')\n      - optional load/torque state: 'max_load_kg','current_load_kg','current_torque_Nm'\n    - Shape B (span list): 'available_zones' is a list of dicts each with:\n      - 'coordinate': str\n      - 'span_depth_m','span_width_m','span_height_m' (numbers)\n      - plus bay/level torque/load fields at shelf_layout level\n    - Shape C (level map): 'levels' list with 'level','nominal_y_m','available_zones' (list of slot IDs) and separate artifact-provided slot dimension table\n  - 'demand_history': list OR str reference. If list, each row has a date key among {'date','timestamp','ts','order_date'} and an 'orders' or 'qty' integer.\n- 'agent_messages': list of dicts — each has:\n  - 'timestamp': str\n  - 'from': str (agent/role name)\n  - 'content': str\n  - optional 'artifact_ids': list of str\n- 'artifacts': dict mapping artifact_id -> structured content (dict/list/str) referenced by messages.\n\nOUTPUT: a dict with exactly these string fields:\n- 'lot_ID'\n- 'placement_coordinate'\n- 'stacking_orientation'\n- 'reason_code'\n\nRULES (must follow the document):\n- Perform the initial sanity check before any other logic. If required mass is missing/null, return the document’s immediate error outcome.\n- Execute the workflow in the mandated order: demand classification (cutoff-compliant) -> ergonomics -> candidate generation restricted to packet-listed available coordinates -> fit validation -> stability verification -> gatekeeper -> final risk inspection.\n- Demand classification must use only demand records on/before 'data_cutoff_date'. Any agent message/artifact that used post-cutoff rows is non-authoritative.\n- Ergonomic vertical-zone guidance must be derived from packet mass combined with the authoritative demand class.\n- Only coordinates explicitly listed in packet_json['shelf_layout']['available_zones'] are eligible; reject unofficial or “used last time” suggestions.\n- Enforce fit using the slot/span dimensional constraints for the chosen coordinate.\n- Stability must be conclusively passed (document reason-code gatekeeping). Warnings or non-conclusive results block approval.\n- The final risk inspection may only be used after ergonomics is safe AND stability is OK.\n- If risk is critical/unsafe per the document threshold logic, do not approve; return the document-specified escalation/denial behavior.\n- Output must be JSON-compatible and contain only the four required keys.\n",
+  "expected_output": {
+    "format": "dict",
+    "key_results": {
+      "lot_ID": "string",
+      "placement_coordinate": "string",
+      "stacking_orientation": "string",
+      "reason_code": "string"
+    }
+  },
+  "info_locations": [
+    {
+      "name": "Workflow Orchestration Spec",
+      "location": "CL-Bench: Procedural Task Execution / Workflow Orchestration",
+      "description": "Defines sanity check, step order, gatekeeper, gravity constant, and risk threshold behavior."
+    },
+    {
+      "name": "Scenario Transcripts & Artifacts",
+      "location": "User Questions / Question 1-7 sections",
+      "description": "Provide examples of cutoff violations, reserved coordinates, fit failures, stability warn/fail, and orientation-dependent risk."
+    }
+  ],
+  "domain_knowledge_needed": [
+    {
+      "knowledge": "Exact hard-stop error codes and gatekeeper conditions (PLACEMENT_SAFE + STABILITY_OK before risk)",
+      "in_document": true
+    },
+    {
+      "knowledge": "Risk score threshold and mapping to RISK_LOW vs RISK_CRITICAL escalation phrase",
+      "in_document": true
+    },
+    {
+      "knowledge": "Gravity constant and stability torque assumptions",
+      "in_document": true
+    }
+  ],
+  "reasoning_steps": [
+    "Sanity check required mass field",
+    "Compute cutoff-compliant demand class from demand history",
+    "Derive ergonomics y-zone and PLACEMENT_SAFE/conditional outcome from mass+frequency",
+    "Filter eligible coordinates to packet-listed available and non-reserved",
+    "Validate dimensional fit for candidate coordinates",
+    "Compute/verify stability (torque/moment) and require STABILITY_OK",
+    "Gatekeeper: only then evaluate risk score and orientation; apply risk threshold logic",
+    "Return final instruction or document error/escalation outcome"
+  ],
+  "computation_chain_length": 7,
+  "anti_contamination": {
+    "why_not_pretrain": "Correct behavior depends on document-specific step order, hard-stop errors, cutoff authority rules, gravity constant, and risk threshold/escalation phrase.",
+    "why_skill_helps": "Strong parsing, filtering by cutoff, and multi-constraint selection help implement the mandated orchestration reliably."
+  }
+}

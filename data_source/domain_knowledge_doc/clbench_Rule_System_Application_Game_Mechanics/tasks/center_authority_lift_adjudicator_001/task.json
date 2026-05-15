@@ -1,0 +1,12 @@
+{
+  "task_id": "center_authority_lift_adjudicator_001",
+  "source": "domain_knowledge_doc",
+  "repo_name": "Rule_System_Application_Game_Mechanics",
+  "repo_slug": "rule-system-application-game-mechanics",
+  "collection_slug": "clbench_Rule_System_Application_Game_Mechanics",
+  "skill_scope": "task",
+  "skill_supported": true,
+  "submission_kind": "agent_output",
+  "submission_target_file": "agent_output.py",
+  "expected_output_file": "",
+}

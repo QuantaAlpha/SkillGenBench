@@ -1,0 +1,6 @@
+[source]
+source = "code_repo"
+repo_name = "DeOldify"
+repo_slug = "deoldify"
+collection_slug = "deoldify"
+skill_scope = "task"

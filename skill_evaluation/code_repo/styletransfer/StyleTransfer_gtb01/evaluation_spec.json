@@ -1,0 +1,26 @@
+{
+  "task_id": "StyleTransfer_gtb01",
+  "evaluation_type": "reference",
+  "output_kind": "image",
+  "task_family": "artifact_transform",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/StyleTransfer_gtb01/styled_image.jpg",
+  "reference_type": "image",
+  "reference_strategy": "existing_groundtruth",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "image_open",
+    "ssim",
+    "psnr"
+  ],
+  "thresholds": {
+    "ssim_min": 0.75,
+    "lpips_max": 0.25,
+    "niqe_max": 8.0
+  },
+  "required_outputs": [
+    "styled_image.jpg"
+  ],
+  "pass_input_dir": false,
+  "notes": "Style transfer is a deterministic neural network operation with fixed inputs. A reference groundtruth image should be generated once and used for comparison. SSIM and LPIPS measure structural and perceptual similarity to the reference. NIQE provides a no-reference quality check to ensure the output is not degraded. Image dimensions should match the content image dimensions."
+}

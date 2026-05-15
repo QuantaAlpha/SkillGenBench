@@ -1,0 +1,62 @@
+{
+  "task_id": "wall_setting_scheduler_002",
+  "type": "rule_application_scheduler",
+  "question": "Implement `solve(input_data)` as the **Schedule Validation Agent** for the weekly wall-setting workflow.\n\nThe agent validates governance + data integrity, then produces a deterministic two-wall weekly plan.\n\n## Input\n`input_data` is a dict with keys:\n\n### 1) `run_context` (dict)\n- `run_timestamp`: string (ISO datetime; may include timezone offset or `Z`)\n- `run_day_label`: string (day name supplied by caller; may be wrong)\n- `initiator`: dict\n  - `role`: string\n  - `name`: string\n\n### 2) `primary_status_report` (dict)\n- `report_id`: string\n- `generated_at`: string (ISO datetime)\n- `rows`: list of dicts, each:\n  - `wall_id`: int\n  - `wall_type`: string\n  - `age_value`: number or null\n  - `flags`: list of strings (may be missing or null; treat as empty)\n- `notes`: list of strings (optional)\n\n### 3) `supplemental_artifacts` (list)\nEach entry is a dict:\n- `artifact_type`: string in {`policy_excerpt`, `classification_map`, `initiation_log`, `raw_export`, `audit_crosscheck`, `addendum`, `ops_log`}\n- `generated_at`: string (ISO datetime)\n- `content`: JSON (schema depends on type)\n\n### 4) `prior_cycle_reference` (optional dict)\nAwareness-only: must not change decisions.\n\n## Output (strict)\nReturn exactly one of the following:\n\n### A) Plan dict (if valid/resolvable)\nA dict with exactly these keys:\n- `selected_walls`: list of exactly two distinct integers\n- `main_wall_count`: integer\n- `source_report_id`: string\n\n### B) Block string (if not valid/resolvable)\nA single string of the exact form:\n- `PLAN_INCONSISTENCY_ALERT: <reason_code>`\n\nWhere `<reason_code>` MUST be one of this closed set:\n- `GATING_FAILED`\n- `PRIMARY_MALFORMED`\n- `WALL5_MISSING_PRIMARY`\n- `MAIN_MISSING_PRIMARY`\n- `DUPLICATE_CONTRADICT_PRIMARY`\n- `TYPE_CONFLICT_UNRESOLVED`\n- `AGE_MISSING_UNRESOLVED`\n- `POLICY_CONFLICT_UNRESOLVED`\n- `FLAG_CONFLICT`\n\nNo extra text, no extra keys.\n\n## Rules (document-governed; constants are document-specific and must be hardcoded inside `solve`)\n1) **Workflow gating**\n   - Proceed only if the run is the weekly initiation condition AND the initiating role matches the defined initiator.\n   - Establish this either from `run_context` (derive the day-of-week from `run_timestamp`, ignoring possibly-wrong `run_day_label`) OR from a valid `initiation_log` artifact.\n   - If gating cannot be established, output `PLAN_INCONSISTENCY_ALERT: GATING_FAILED`.\n\n2) **Source-of-truth and integrity**\n   - `primary_status_report` is the source-of-truth for row presence.\n   - If the primary report is missing required fields, contains non-int `wall_id`, or otherwise cannot be parsed deterministically: `PRIMARY_MALFORMED`.\n   - The plan always requires the mandatory boulder wall and exactly one eligible main wall (eligible set is document-defined).\n   - If the mandatory wall is missing from the PRIMARY report: `WALL5_MISSING_PRIMARY`.\n   - If any required main wall coverage is missing such that an eligible main cannot be chosen from PRIMARY: `MAIN_MISSING_PRIMARY`.\n\n3) **Duplicate contradiction in primary halts**\n   - If the PRIMARY contains multiple rows for the same required wall (mandatory wall or any eligible main wall) and those rows disagree in `age_value`, `wall_type`, or `flags` (as a set), the input is contradictory and must halt: `DUPLICATE_CONTRADICT_PRIMARY`.\n\n4) **Classification/type governance**\n   - Wall-type expectations (which IDs are main vs the mandatory boulder) are document-defined.\n   - If PRIMARY wall_type disagrees with document expectations, you may use `classification_map` artifact to confirm the correct classification.\n   - If still unresolved, halt: `TYPE_CONFLICT_UNRESOLVED`.\n\n5) **Age completeness**\n   - Ages for the selected walls must be deterministically known.\n   - If PRIMARY has `age_value` null for the mandatory wall, you may fill it ONLY from allowed artifacts (`raw_export` and/or `audit_crosscheck`) if they provide a single non-conflicting value.\n   - If age remains unknown or conflicting among allowed sources: `AGE_MISSING_UNRESOLVED`.\n\n6) **Main wall selection logic**\n   - Among eligible mains, if any main carries the noncompliance flag (document-defined flag name), select that wall.\n   - If multiple eligible mains carry it, halt: `FLAG_CONFLICT`.\n   - Otherwise select the single oldest eligible main by `age_value` only.\n\n7) **Policy/threshold consistency check**\n   - The maximum allowed age threshold is document-defined and may depend on which policy excerpt is authoritative.\n   - If a `policy_excerpt` artifact is present, determine the authoritative policy among provided excerpts using document governance (e.g., version precedence).\n   - If the chosen main has the noncompliance flag but its age does not exceed the authoritative threshold, halt: `POLICY_CONFLICT_UNRESOLVED`.\n\n8) **Supplemental artifact governance**\n   - Addenda may exist; provisional addenda must NOT be used to force a plan when they conflict with primary or approved ground-truth artifacts.\n   - If a provisional addendum introduces conflict on a required element that blocks deterministic resolution, halt with the most specific reason above.\n\n9) **Determinism**\n   - Output must be unambiguous, stable, and contain no extra debugging data.\n\n## Notes\n- Document-specific constants (eligible main IDs, mandatory wall ID, weekly day, initiator role, noncompliance flag name, policy version precedence, age thresholds) must be hardcoded inside `solve`; do not expose them in the prompt.\n- `prior_cycle_reference` must not affect the output.\n",
+  "expected_output": {
+    "format": "dict_or_string",
+    "key_results": {
+      "selected_walls": "list[int] (len=2) when dict",
+      "main_wall_count": "int when dict",
+      "source_report_id": "string when dict",
+      "alert_string": "string == 'PLAN_INCONSISTENCY_ALERT: <reason_code>' when blocked"
+    }
+  },
+  "info_locations": [
+    {
+      "name": "Weekly initiation + initiator definition",
+      "location": "Reset Policy Excerpt (Ops Manual v3.2) and policy excerpts in transcripts",
+      "description": "Defines weekly initiation condition and required initiator role."
+    },
+    {
+      "name": "Composition constraints and selection logic",
+      "location": "CL-Bench System Context + policy excerpts",
+      "description": "Exactly two walls: mandatory boulder plus exactly one eligible main; noncompliance overrides age-only oldest."
+    },
+    {
+      "name": "Integrity halting rules and artifact governance",
+      "location": "CL-Bench System Context + multiple question transcripts",
+      "description": "Halt on missing mandatory wall, contradictory duplicates, unresolved conflicts; provisional addenda cannot force plan."
+    }
+  ],
+  "domain_knowledge_needed": [
+    {
+      "knowledge": "Weekly gating requires a specific weekday and initiator role; day label may be wrong and must be derived from timestamp or initiation_log.",
+      "in_document": true
+    },
+    {
+      "knowledge": "Mandatory wall plus eligible main wall set; exactly two selections.",
+      "in_document": true
+    },
+    {
+      "knowledge": "Noncompliance flag overrides oldest selection; policy threshold and version precedence are document-governed.",
+      "in_document": true
+    },
+    {
+      "knowledge": "Integrity halting rules and limited allowed use of supplemental artifacts.",
+      "in_document": true
+    }
+  ],
+  "reasoning_steps": [
+    "Establish workflow gating from run_timestamp/initiator or initiation_log.",
+    "Validate primary report schema and index rows by wall_id.",
+    "Check mandatory wall presence and duplicate contradictions in primary.",
+    "Resolve type expectations using classification_map if needed; halt if unresolved.",
+    "Resolve missing mandatory wall age via allowed artifacts if possible.",
+    "Select main wall via noncompliance override else oldest; verify policy threshold consistency; format final output."
+  ],
+  "computation_chain_length": 7,
+  "anti_contamination": {
+    "why_not_pretrain": "Key constants and governance (gating condition, initiator role, wall ID sets, flag name, threshold/version precedence, artifact authority rules) are document-specific.",
+    "why_skill_helps": "General coding enables deterministic validation, conflict detection, and selection, but the correct decisions require the document-specific rules."
+  }
+}

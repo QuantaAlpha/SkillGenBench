@@ -1,0 +1,24 @@
+{
+  "task_id": "StyleTransfer_gtb03",
+  "evaluation_type": "heuristic",
+  "output_kind": "image",
+  "task_family": "artifact_transform",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "image_open",
+    "image_dimensions",
+    "niqe"
+  ],
+  "thresholds": {
+    "niqe_max": 12.0
+  },
+  "required_outputs": [
+    "reconstructed_styled.jpg"
+  ],
+  "pass_input_dir": false,
+  "notes": "Style transfer task combining content and style features from two input images. Evaluation uses heuristic approach with no-reference quality metric (NIQE) to ensure output is a valid, reasonable-quality image. No ground truth exists for style transfer as outputs are inherently subjective and model-dependent. NIQE threshold set to ensure perceptual quality is acceptable."
+}

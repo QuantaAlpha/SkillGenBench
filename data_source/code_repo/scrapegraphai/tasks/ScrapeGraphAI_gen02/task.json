@@ -1,0 +1,14 @@
+{
+  "task_id": "ScrapeGraphAI_gen02",
+  "source": "code_repo",
+  "repo_name": "ScrapeGraphAI",
+  "repo_slug": "scrapegraphai",
+  "collection_slug": "scrapegraphai",
+  "skill_scope": "task",
+  "available_modes": [
+    "good_skill"
+  ],
+  "submission_kind": "script",
+  "submission_target_file": "",
+  "expected_output_file": "dna_facts.json",
+}

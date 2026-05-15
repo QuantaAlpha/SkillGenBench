@@ -1,0 +1,6 @@
+[source]
+source = "domain_knowledge_doc"
+repo_name = "Domain_Knowledge_Reasoning_Management"
+repo_slug = "domain-knowledge-reasoning-management"
+collection_slug = "clbench_Domain_Knowledge_Reasoning_Management"
+skill_scope = "task"

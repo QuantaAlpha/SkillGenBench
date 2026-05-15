@@ -1,0 +1,12 @@
+{
+  "task_id": "shark_warranty_safety_gate_001",
+  "source": "domain_knowledge_doc",
+  "repo_name": "Procedural_Task_Execution_Instructional_Procedures",
+  "repo_slug": "procedural-task-execution-instructional-procedures",
+  "collection_slug": "clbench_Procedural_Task_Execution_Instructional_Procedures",
+  "skill_scope": "task",
+  "skill_supported": true,
+  "submission_kind": "agent_output",
+  "submission_target_file": "agent_output.py",
+  "expected_output_file": "",
+}

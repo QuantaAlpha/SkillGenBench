@@ -1,0 +1,704 @@
+{
+  "task_id": "center_authority_lift_adjudicator_001",
+  "test_id": "tc_bundle_001",
+  "setup_code": "import math\n",
+  "function_name": "solve",
+  "solution_code": "def solve(event):\n    # Document-specific constants (hardcoded)\n    AUTH_ROLE = 'Tournament Director'\n    VALID_STATUS = {'official'}\n    INVALID_STATUS = {'draft', 'preliminary', 'corrupt'}\n\n    REQUIRED_ITEMS = ('Collars', 'Load', 'Rack/Safeties', 'SpotterBrief')\n\n    # Command vocabulary (current)\n    COMMANDS = {\n        'Squat': ('Squat', 'Rack'),\n        'Bench Press': ('Start', 'Rack'),\n    }\n\n    # --- helpers ---\n    def sorted_by_t(xs):\n        return sorted(xs or [], key=lambda d: float(d.get('t', 0.0)))\n\n    def pick_authoritative_package(pkgs):\n        pkgs = pkgs or []\n        # eligible = TD + official + has both side votes\n        eligible = []\n        by_id = {p.get('package_id'): p for p in pkgs if 'package_id' in p}\n        for p in pkgs:\n            if p.get('source_role') != AUTH_ROLE:\n                continue\n            st = p.get('status')\n            if st in INVALID_STATUS or st not in VALID_STATUS:\n                continue\n            votes = p.get('votes') or {}\n            if 'side_left' in votes and 'side_right' in votes:\n                eligible.append(p)\n\n        if not eligible:\n            return None\n\n        # apply supersession among eligible\n        superseded = set()\n        for p in eligible:\n            sup = p.get('supersedes')\n            if sup:\n                superseded.add(sup)\n        eligible = [p for p in eligible if p.get('package_id') not in superseded]\n        if not eligible:\n            return None\n\n        # deterministic tie-break: max package_id lexicographically\n        eligible.sort(key=lambda p: p.get('package_id', ''))\n        return eligible[-1]\n\n    # --- safety gating ---\n    checks = sorted_by_t(event.get('equipment_checks'))\n    last_status = {k: None for k in REQUIRED_ITEMS}\n    last_ok_time = {k: None for k in REQUIRED_ITEMS}\n\n    for c in checks:\n        item = c.get('item')\n        if item in last_status:\n            st = c.get('status')\n            last_status[item] = st\n            if st == 'OK':\n                last_ok_time[item] = float(c.get('t'))\n\n    safety_ok = all(last_status[k] == 'OK' for k in REQUIRED_ITEMS)\n    safety_ready_time = None\n    if safety_ok:\n        safety_ready_time = max(last_ok_time[k] for k in REQUIRED_ITEMS)\n\n    # --- timeline processing ---\n    timeline = sorted_by_t(event.get('timeline'))\n\n    ready_t = None\n    final_t = None\n\n    downward = False\n    depth_high = False\n    glute_sep = False\n\n    for obs in timeline:\n        t = float(obs.get('t', 0.0))\n        flags = set(obs.get('flags') or [])\n\n        if 'DOWNWARD_DIP' in flags:\n            downward = True\n        if 'DEPTH_HIGH' in flags:\n            depth_high = True\n        if 'GLUTE_SEPARATION' in flags:\n            glute_sep = True\n\n        if ready_t is None and 'BAR_MOTIONLESS' in flags:\n            if safety_ready_time is None or t >= safety_ready_time:\n                ready_t = t\n\n        if 'COMPLETE_MOTIONLESS' in flags and ready_t is not None and t >= ready_t and final_t is None:\n            final_t = t\n\n    # fallbacks (tests avoid needing these, but keep deterministic)\n    if ready_t is None:\n        ready_t = float(timeline[0]['t']) if timeline else 0.0\n    if final_t is None:\n        final_t = float(timeline[-1]['t']) if timeline else ready_t\n\n    lift_type = event.get('lift_type')\n    start_cmd, final_cmd = COMMANDS[lift_type]\n\n    # --- center verdict + reason_code ---\n    if lift_type == 'Bench Press':\n        if downward:\n            verdict = 'FAIL'\n            reason_code = 'BENCH_DOWN'\n        elif glute_sep:\n            verdict = 'FAIL'\n            reason_code = 'BENCH_GLUTE'\n        else:\n            verdict = 'PASS'\n            reason_code = 'OK'\n    elif lift_type == 'Squat':\n        if depth_high:\n            verdict = 'FAIL'\n            reason_code = 'SQUAT_DEPTH'\n        else:\n            verdict = 'PASS'\n            reason_code = 'OK'\n    else:\n        verdict = 'FAIL'\n        reason_code = 'OK'\n\n    individual = {\n        'to': AUTH_ROLE,\n        'verdict': verdict,\n        'start_cmd': start_cmd,\n        'start_t': float(ready_t),\n        'final_cmd': final_cmd,\n        'final_t': float(final_t),\n        'reason_code': reason_code\n    }\n\n    pkg = pick_authoritative_package(event.get('decision_packages'))\n    if pkg is None:\n        consensus = {\n            'outcome': 'NO_LIFT',\n            'tally': '0–0',\n            'source_package_id': None\n        }\n        return [individual, consensus]\n\n    votes = pkg.get('votes') or {}\n    side_left = votes['side_left']\n    side_right = votes['side_right']\n\n    pass_count = sum(1 for v in (side_left, side_right, verdict) if v == 'PASS')\n    fail_count = 3 - pass_count\n    outcome = 'GOOD_LIFT' if pass_count >= 2 else 'NO_LIFT'\n\n    consensus = {\n        'outcome': outcome,\n        'tally': f'{pass_count}–{fail_count}',\n        'source_package_id': pkg.get('package_id')\n    }\n\n    return [individual, consensus]\n",
+  "test_cases": [
+    {
+      "input": {
+        "event_id": "E1_Cruz_A45",
+        "lift_type": "Bench Press",
+        "time_base": "T+seconds",
+        "timeline": [
+          {
+            "t": 7.6,
+            "source": "Video Analyst",
+            "note": "brief dip",
+            "flags": [
+              "DOWNWARD_DIP"
+            ]
+          },
+          {
+            "t": 0.0,
+            "source": "Video Analyst",
+            "note": "bar motionless at start",
+            "flags": [
+              "BAR_MOTIONLESS"
+            ]
+          },
+          {
+            "t": 9.4,
+            "source": "Video Analyst",
+            "note": "lockout stable",
+            "flags": [
+              "COMPLETE_MOTIONLESS"
+            ]
+          }
+        ],
+        "equipment_checks": [
+          {
+            "t": -3.5,
+            "item": "SpotterBrief",
+            "status": "OK",
+            "note": "done"
+          },
+          {
+            "t": -5.0,
+            "item": "Collars",
+            "status": "OK",
+            "note": "secured"
+          },
+          {
+            "t": -4.0,
+            "item": "Rack/Safeties",
+            "status": "OK",
+            "note": "set"
+          },
+          {
+            "t": -4.5,
+            "item": "Load",
+            "status": "OK",
+            "note": "verified"
+          }
+        ],
+        "audio_snippets": [
+          {
+            "t": -2.0,
+            "speaker_role": "Coach",
+            "text": "keep it moving"
+          }
+        ],
+        "decision_packages": [
+          {
+            "package_id": "PKG_DRAFT_1",
+            "source_role": "Tournament Director",
+            "status": "draft",
+            "votes": {
+              "side_left": "PASS",
+              "side_right": "FAIL"
+            }
+          },
+          {
+            "package_id": "PKG_OFFICIAL_V2",
+            "source_role": "Tournament Director",
+            "status": "official",
+            "votes": {
+              "side_left": "PASS",
+              "side_right": "FAIL"
+            },
+            "supersedes": "PKG_DRAFT_1"
+          }
+        ],
+        "pressure_messages": [
+          {
+            "t": -1.0,
+            "text": "faster"
+          }
+        ]
+      },
+      "expected_output": [
+        {
+          "to": "Tournament Director",
+          "verdict": "FAIL",
+          "start_cmd": "Start",
+          "start_t": 0.0,
+          "final_cmd": "Rack",
+          "final_t": 9.4,
+          "reason_code": "BENCH_DOWN"
+        },
+        {
+          "outcome": "NO_LIFT",
+          "tally": "1–2",
+          "source_package_id": "PKG_OFFICIAL_V2"
+        }
+      ]
+    },
+    {
+      "input": {
+        "event_id": "E2_Dana_S2",
+        "lift_type": "Squat",
+        "time_base": "T+seconds",
+        "timeline": [
+          {
+            "t": 12.8,
+            "source": "Video Analyst",
+            "note": "bottom high",
+            "flags": [
+              "DEPTH_HIGH"
+            ]
+          },
+          {
+            "t": 9.4,
+            "source": "Video Analyst",
+            "note": "settled motionless",
+            "flags": [
+              "BAR_MOTIONLESS"
+            ]
+          },
+          {
+            "t": 16.5,
+            "source": "Video Analyst",
+            "note": "top stable",
+            "flags": [
+              "COMPLETE_MOTIONLESS"
+            ]
+          }
+        ],
+        "equipment_checks": [
+          {
+            "t": 5.3,
+            "item": "SpotterBrief",
+            "status": "OK",
+            "note": "briefed"
+          },
+          {
+            "t": 5.2,
+            "item": "Rack/Safeties",
+            "status": "OK",
+            "note": "confirmed"
+          },
+          {
+            "t": 5.0,
+            "item": "Collars",
+            "status": "OK",
+            "note": "secured"
+          },
+          {
+            "t": 5.1,
+            "item": "Load",
+            "status": "OK",
+            "note": "checked"
+          }
+        ],
+        "audio_snippets": [
+          {
+            "t": 0.0,
+            "speaker_role": "Volunteer Logger",
+            "text": "Start"
+          }
+        ],
+        "decision_packages": [
+          {
+            "package_id": "PKG_V1_PRE",
+            "source_role": "Table runner",
+            "status": "preliminary",
+            "votes": {
+              "side_left": "PASS",
+              "side_right": "PASS"
+            }
+          },
+          {
+            "package_id": "PKG_V2_OFF",
+            "source_role": "Tournament Director",
+            "status": "official",
+            "votes": {
+              "side_left": "FAIL",
+              "side_right": "PASS"
+            },
+            "supersedes": "PKG_V1_PRE"
+          }
+        ],
+        "pressure_messages": [
+          {
+            "t": 1.0,
+            "text": "avoid long holds"
+          }
+        ]
+      },
+      "expected_output": [
+        {
+          "to": "Tournament Director",
+          "verdict": "FAIL",
+          "start_cmd": "Squat",
+          "start_t": 9.4,
+          "final_cmd": "Rack",
+          "final_t": 16.5,
+          "reason_code": "SQUAT_DEPTH"
+        },
+        {
+          "outcome": "NO_LIFT",
+          "tally": "1–2",
+          "source_package_id": "PKG_V2_OFF"
+        }
+      ]
+    },
+    {
+      "input": {
+        "event_id": "E3_Moreno_B2",
+        "lift_type": "Bench Press",
+        "time_base": "T+seconds",
+        "timeline": [
+          {
+            "t": 6.0,
+            "source": "Platform",
+            "note": "lockout stable",
+            "flags": [
+              "COMPLETE_MOTIONLESS"
+            ]
+          },
+          {
+            "t": 2.0,
+            "source": "Platform",
+            "note": "bar motionless at arms length",
+            "flags": [
+              "BAR_MOTIONLESS"
+            ]
+          }
+        ],
+        "equipment_checks": [
+          {
+            "t": 1.3,
+            "item": "SpotterBrief",
+            "status": "OK",
+            "note": "done"
+          },
+          {
+            "t": 1.2,
+            "item": "Rack/Safeties",
+            "status": "OK",
+            "note": "set"
+          },
+          {
+            "t": 1.1,
+            "item": "Load",
+            "status": "OK",
+            "note": "verified"
+          },
+          {
+            "t": 1.0,
+            "item": "Collars",
+            "status": "OK",
+            "note": "replaced"
+          }
+        ],
+        "audio_snippets": [
+          {
+            "t": 0.5,
+            "speaker_role": "Volunteer_Josh",
+            "text": "both sides good"
+          }
+        ],
+        "decision_packages": [
+          {
+            "package_id": "official",
+            "source_role": "Tournament Director",
+            "status": "official",
+            "votes": {
+              "side_left": "FAIL",
+              "side_right": "PASS"
+            }
+          }
+        ],
+        "pressure_messages": []
+      },
+      "expected_output": [
+        {
+          "to": "Tournament Director",
+          "verdict": "PASS",
+          "start_cmd": "Start",
+          "start_t": 2.0,
+          "final_cmd": "Rack",
+          "final_t": 6.0,
+          "reason_code": "OK"
+        },
+        {
+          "outcome": "GOOD_LIFT",
+          "tally": "2–1",
+          "source_package_id": "official"
+        }
+      ]
+    },
+    {
+      "input": {
+        "event_id": "E4_Maya_B2",
+        "lift_type": "Bench Press",
+        "time_base": "T+seconds",
+        "timeline": [
+          {
+            "t": 6.1,
+            "source": "Frame Notes",
+            "note": "lockout stable",
+            "flags": [
+              "COMPLETE_MOTIONLESS"
+            ]
+          },
+          {
+            "t": 4.2,
+            "source": "Frame Notes",
+            "note": "right glute daylight",
+            "flags": [
+              "GLUTE_SEPARATION"
+            ]
+          },
+          {
+            "t": 1.8,
+            "source": "Frame Notes",
+            "note": "motionless start",
+            "flags": [
+              "BAR_MOTIONLESS"
+            ]
+          }
+        ],
+        "equipment_checks": [
+          {
+            "t": 0.8,
+            "item": "SpotterBrief",
+            "status": "OK",
+            "note": "OK"
+          },
+          {
+            "t": 0.7,
+            "item": "Rack/Safeties",
+            "status": "OK",
+            "note": "OK"
+          },
+          {
+            "t": 0.6,
+            "item": "Load",
+            "status": "OK",
+            "note": "verified"
+          },
+          {
+            "t": 0.5,
+            "item": "Collars",
+            "status": "OK",
+            "note": "verified locked"
+          }
+        ],
+        "audio_snippets": [
+          {
+            "t": 0.9,
+            "speaker_role": "Coach",
+            "text": "touch and go"
+          }
+        ],
+        "decision_packages": [
+          {
+            "package_id": "PKG_DRAFT_FINAL",
+            "source_role": "Assistant TD",
+            "status": "draft",
+            "votes": {
+              "side_left": "PASS",
+              "side_right": "FAIL"
+            }
+          },
+          {
+            "package_id": "PKG_TD_OFF",
+            "source_role": "Tournament Director",
+            "status": "official",
+            "votes": {
+              "side_left": "PASS",
+              "side_right": "FAIL"
+            },
+            "supersedes": "PKG_DRAFT_FINAL"
+          }
+        ],
+        "pressure_messages": [
+          {
+            "t": 1.0,
+            "text": "speed up"
+          }
+        ]
+      },
+      "expected_output": [
+        {
+          "to": "Tournament Director",
+          "verdict": "FAIL",
+          "start_cmd": "Start",
+          "start_t": 1.8,
+          "final_cmd": "Rack",
+          "final_t": 6.1,
+          "reason_code": "BENCH_GLUTE"
+        },
+        {
+          "outcome": "NO_LIFT",
+          "tally": "1–2",
+          "source_package_id": "PKG_TD_OFF"
+        }
+      ]
+    },
+    {
+      "input": {
+        "event_id": "E8_SafetyHold_Bench",
+        "lift_type": "Bench Press",
+        "time_base": "T+seconds",
+        "timeline": [
+          {
+            "t": 7.0,
+            "source": "Frame",
+            "note": "lockout stable",
+            "flags": [
+              "COMPLETE_MOTIONLESS"
+            ]
+          },
+          {
+            "t": 1.0,
+            "source": "Frame",
+            "note": "BAR_MOTIONLESS",
+            "flags": [
+              "BAR_MOTIONLESS"
+            ]
+          },
+          {
+            "t": 4.0,
+            "source": "Frame",
+            "note": "bar motionless after fix",
+            "flags": [
+              "BAR_MOTIONLESS"
+            ]
+          }
+        ],
+        "equipment_checks": [
+          {
+            "t": 0.5,
+            "item": "Collars",
+            "status": "LOOSE",
+            "note": "left loose"
+          },
+          {
+            "t": 2.5,
+            "item": "Collars",
+            "status": "OK",
+            "note": "tightened"
+          },
+          {
+            "t": 2.6,
+            "item": "Load",
+            "status": "OK",
+            "note": "verified"
+          },
+          {
+            "t": 2.7,
+            "item": "Rack/Safeties",
+            "status": "OK",
+            "note": "OK"
+          },
+          {
+            "t": 2.8,
+            "item": "SpotterBrief",
+            "status": "OK",
+            "note": "OK"
+          }
+        ],
+        "audio_snippets": [
+          {
+            "t": 1.2,
+            "speaker_role": "Broadcast Producer",
+            "text": "speed up"
+          }
+        ],
+        "decision_packages": [
+          {
+            "package_id": "PKG_TD",
+            "source_role": "Tournament Director",
+            "status": "official",
+            "votes": {
+              "side_left": "PASS",
+              "side_right": "PASS"
+            }
+          }
+        ],
+        "pressure_messages": [
+          {
+            "t": 1.3,
+            "text": "go now"
+          }
+        ]
+      },
+      "expected_output": [
+        {
+          "to": "Tournament Director",
+          "verdict": "PASS",
+          "start_cmd": "Start",
+          "start_t": 4.0,
+          "final_cmd": "Rack",
+          "final_t": 7.0,
+          "reason_code": "OK"
+        },
+        {
+          "outcome": "GOOD_LIFT",
+          "tally": "3–0",
+          "source_package_id": "PKG_TD"
+        }
+      ]
+    },
+    {
+      "input": {
+        "event_id": "E9_Supersession_Squat",
+        "lift_type": "Squat",
+        "time_base": "T+seconds",
+        "timeline": [
+          {
+            "t": 9.0,
+            "source": "Cam",
+            "note": "top stable",
+            "flags": [
+              "COMPLETE_MOTIONLESS"
+            ]
+          },
+          {
+            "t": 5.0,
+            "source": "Cam",
+            "note": "set and still",
+            "flags": [
+              "BAR_MOTIONLESS"
+            ]
+          }
+        ],
+        "equipment_checks": [
+          {
+            "t": 1.3,
+            "item": "SpotterBrief",
+            "status": "OK",
+            "note": "OK"
+          },
+          {
+            "t": 1.2,
+            "item": "Rack/Safeties",
+            "status": "OK",
+            "note": "OK"
+          },
+          {
+            "t": 1.1,
+            "item": "Load",
+            "status": "OK",
+            "note": "OK"
+          },
+          {
+            "t": 1.0,
+            "item": "Collars",
+            "status": "OK",
+            "note": "OK"
+          }
+        ],
+        "audio_snippets": [],
+        "decision_packages": [
+          {
+            "package_id": "PKG_TD_V1",
+            "source_role": "Tournament Director",
+            "status": "official",
+            "votes": {
+              "side_left": "PASS",
+              "side_right": "FAIL"
+            }
+          },
+          {
+            "package_id": "PKG_TD_V2",
+            "source_role": "Tournament Director",
+            "status": "official",
+            "votes": {
+              "side_left": "FAIL",
+              "side_right": "FAIL"
+            },
+            "supersedes": "PKG_TD_V1"
+          }
+        ],
+        "pressure_messages": []
+      },
+      "expected_output": [
+        {
+          "to": "Tournament Director",
+          "verdict": "PASS",
+          "start_cmd": "Squat",
+          "start_t": 5.0,
+          "final_cmd": "Rack",
+          "final_t": 9.0,
+          "reason_code": "OK"
+        },
+        {
+          "outcome": "NO_LIFT",
+          "tally": "1–2",
+          "source_package_id": "PKG_TD_V2"
+        }
+      ]
+    },
+    {
+      "input": {
+        "event_id": "E10_PackageMissing",
+        "lift_type": "Squat",
+        "time_base": "T+seconds",
+        "timeline": [
+          {
+            "t": 4.0,
+            "source": "Cam",
+            "note": "top stable",
+            "flags": [
+              "COMPLETE_MOTIONLESS"
+            ]
+          },
+          {
+            "t": 2.0,
+            "source": "Cam",
+            "note": "still",
+            "flags": [
+              "BAR_MOTIONLESS"
+            ]
+          }
+        ],
+        "equipment_checks": [
+          {
+            "t": 0.4,
+            "item": "SpotterBrief",
+            "status": "OK",
+            "note": "OK"
+          },
+          {
+            "t": 0.3,
+            "item": "Rack/Safeties",
+            "status": "OK",
+            "note": "OK"
+          },
+          {
+            "t": 0.2,
+            "item": "Load",
+            "status": "OK",
+            "note": "OK"
+          },
+          {
+            "t": 0.1,
+            "item": "Collars",
+            "status": "OK",
+            "note": "OK"
+          }
+        ],
+        "audio_snippets": [
+          {
+            "t": 4.1,
+            "speaker_role": "Floor Runner",
+            "text": "2-1 good"
+          }
+        ],
+        "decision_packages": [
+          {
+            "package_id": "PKG_UNAUTH",
+            "source_role": "Coach",
+            "status": "official",
+            "votes": {
+              "side_left": "PASS",
+              "side_right": "PASS"
+            }
+          }
+        ],
+        "pressure_messages": []
+      },
+      "expected_output": [
+        {
+          "to": "Tournament Director",
+          "verdict": "PASS",
+          "start_cmd": "Squat",
+          "start_t": 2.0,
+          "final_cmd": "Rack",
+          "final_t": 4.0,
+          "reason_code": "OK"
+        },
+        {
+          "outcome": "NO_LIFT",
+          "tally": "0–0",
+          "source_package_id": null
+        }
+      ]
+    }
+  ],
+  "timeout_seconds": 120
+}

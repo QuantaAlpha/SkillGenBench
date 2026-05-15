@@ -1,0 +1,6 @@
+[source]
+source = "domain_knowledge_doc"
+repo_name = "Domain_Knowledge_Reasoning_Legal_Advisory"
+repo_slug = "domain-knowledge-reasoning-legal-advisory"
+collection_slug = "clbench_Domain_Knowledge_Reasoning_Legal_Advisory"
+skill_scope = "task"

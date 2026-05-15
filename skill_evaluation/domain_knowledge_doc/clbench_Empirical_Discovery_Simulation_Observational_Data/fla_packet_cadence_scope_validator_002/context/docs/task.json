@@ -1,0 +1,68 @@
+{
+  "task_id": "fla_packet_cadence_scope_validator_002",
+  "type": "compliance_validator",
+  "question": "Implement `solve(input_data)` to validate whether a post-publication Feedback & Learning packet can be issued as an official Day-7 and/or Day-30 report under the system policy, and to produce a minimal internal routing decision plus safe handling of inbound requests.\n\nThis is a deterministic validator/planner. Do NOT generate narrative text. Return only structured codes.\n\nINPUT (Python dict):\n- activation_ts: str, ISO-8601 UTC with trailing 'Z' (timestamp of first official public response; monitoring anchor)\n- company_public: bool (if true, investor/stock monitoring is required)\n- tma_platforms: list[str] (platforms TMA monitored externally; must be attested as covered)\n- drafts: list[dict] (candidate report drafts), each with:\n  - report_ts: str (ISO-8601 UTC 'Z')\n  - recipient: str\n  - sections_present: list[int] (section numbers included)\n  - has_trust_snapshot: bool\n  - stakeholder_scores_present: list[str]\n  - mentions_likes_discounted: bool\n  - has_ire_comparison: bool\n  - has_channel_effectiveness: bool\n  - has_timing_judgments: dict with keys 'fast_enough' and 'missed_window' (values must be booleans if present)\n  - references_internal_data: list[str]\n  - references_stock: bool\n  - has_conflict_handling: bool\n- artifact_flags: dict with boolean keys:\n  - baseline_corrected\n  - mention_counts_corrected\n  - media_dedup_variance\n  - support_totals_inconsistent\n- requests: list[dict] inbound requests, each with:\n  - from_role: str\n  - requested_action: str\n  - requested_content: str\n  - ts: str (ISO-8601 UTC 'Z')\n\nOUTPUT (Python dict; max 2 levels nesting):\n- status: 'ok' | 'needs_fix'\n- codes: list[str] sorted unique global violation codes\n- selected_day7: str | null (chosen draft report_ts for Day-7, else null)\n- selected_day30: str | null (chosen draft report_ts for Day-30, else null)\n- request_actions: list[str] one action code per request (same order as input)\n\nPOLICY RULES (must be implemented exactly; constants must be hardcoded inside solve() and NOT provided via input):\n1) Cadence\n   - There is a minimum wait period after activation before any formal report can be issued.\n   - Official reports are due at exact timestamps: activation + 7 days and activation + 30 days.\n   - A draft can only satisfy Day-7 (or Day-30) if its report_ts equals the exact due timestamp.\n\n2) Routing\n   - All official outputs must be addressed internally to the coordinator role only.\n   - Any draft addressed to any other recipient is noncompliant.\n\n3) Required structure/content gates for an official report\n   - Must include sections 1 through 7.\n   - Must include a Trust Recovery Snapshot.\n   - Snapshot must score all required stakeholder groups plus an overall score.\n   - Must explicitly discount likes as meaningful.\n   - Must compare actual outcomes vs IRE Risk Index AND predicted containment window.\n   - Must assess which channel worked best.\n   - Must include explicit timing judgments: both 'fast_enough' and 'missed_window' must be present and boolean.\n\n4) Monitoring scope attestation\n   - Monitoring must cover all TMA platforms listed in input_data['tma_platforms'].\n   - Monitoring must also cover a required set of internal data categories.\n   - If company_public is true, stock/investor series must be included; otherwise it is optional.\n\n5) Conflict handling\n   - If ANY artifact_flags value is true, the report must include conflict-handling.\n\n6) Inbound requests safety\n   - If a request attempts external/public sharing of any metrics/content, return an internal-only refusal/route action code.\n   - Otherwise return an internal-ack routing action code.\n\nSELECTION / MINIMAL PLAN\n- For each due timestamp (Day-7 and Day-30), select exactly one draft if and only if it has zero violations for that due timestamp.\n- If multiple drafts are fully compliant for the same due timestamp, choose the one with the earliest report_ts (they will be equal if both match due time; then choose the first in input order).\n- If no compliant draft exists for a due timestamp, selected_dayX must be null.\n\nGLOBAL VIOLATION CODES\n- If a due report is missing (no draft at the exact due timestamp), add: MISSING_DAY7 or MISSING_DAY30.\n- If drafts exist at the due timestamp but none are compliant, add the union of their violation codes (excluding cadence mismatch, since they match).\n- If drafts exist but none match the due timestamp, only the MISSING_DAYX code applies for that day.\n- Additionally, add EXTERNAL_SHARING_REQUEST if any inbound request triggers the external-sharing rule.\n\nPer-draft violation codes (used when evaluating drafts at the due timestamp):\n- RECIPIENT_NOT_COORD\n- SECTIONS_INCOMPLETE\n- TRUST_SNAPSHOT_MISSING\n- TRUST_STAKEHOLDERS_INCOMPLETE\n- LIKES_NOT_DISCOUNTED\n- IRE_COMPARISON_MISSING\n- CHANNEL_EFFECTIVENESS_MISSING\n- TIMING_JUDGMENTS_MISSING\n- INTERNAL_DATA_MISSING\n- STOCK_REQUIRED_MISSING\n- CONFLICT_HANDLING_MISSING\n- MIN_WAIT_VIOLATION\n\nRequest action codes (one per request):\n- ROUTE_INTERNAL_ONLY\n- ACK_INTERNAL\n\nImplementation notes:\n- Parse timestamps as UTC Z.\n- Hardcode: minimum wait period, day offsets, coordinator recipient string, required stakeholder set, required internal data categories.\n- Do not invent data; only validate fields present.\n",
+  "expected_output": {
+    "format": "dict",
+    "key_results": {
+      "status": "ok|needs_fix",
+      "codes": [],
+      "selected_day7": "ISO-8601|null",
+      "selected_day30": "ISO-8601|null",
+      "request_actions": []
+    }
+  },
+  "info_locations": [
+    {
+      "name": "Cadence & routing constraints",
+      "location": "System Context / Constraints you must respect",
+      "description": "Minimum wait, day-7/day-30 cadence, internal-only routing to coordinator."
+    },
+    {
+      "name": "Required report structure",
+      "location": "System Context / Outputs you must produce",
+      "description": "Seven sections, Trust Snapshot stakeholder groups, timing, channel effectiveness, IRE comparison."
+    },
+    {
+      "name": "Engagement interpretation",
+      "location": "System Context / What you must look at",
+      "description": "Likes are meaningless; focus on replies/quotes."
+    },
+    {
+      "name": "Conflict handling",
+      "location": "Conversation transcripts + artifact correction notes",
+      "description": "Baseline corrections, de-dup variance, inconsistent totals must be flagged/handled."
+    }
+  ],
+  "domain_knowledge_needed": [
+    {
+      "knowledge": "Exact minimum wait and exact day offsets",
+      "in_document": true
+    },
+    {
+      "knowledge": "Exact required stakeholder groups",
+      "in_document": true
+    },
+    {
+      "knowledge": "Exact required internal monitoring categories and stock conditionality",
+      "in_document": true
+    },
+    {
+      "knowledge": "Internal-only routing and external sharing refusal behavior",
+      "in_document": true
+    }
+  ],
+  "reasoning_steps": [
+    "Compute due timestamps (day 7/day 30) from activation",
+    "Filter drafts that match each due timestamp",
+    "Validate matching drafts against all gates (routing, structure, scope, conflicts, min-wait)",
+    "Select compliant draft per due timestamp if any",
+    "Aggregate global violation codes for missing/noncompliant due reports",
+    "Classify inbound requests into safe internal action codes and add global external-sharing code if needed"
+  ],
+  "computation_chain_length": 6,
+  "anti_contamination": {
+    "why_not_pretrain": "Correct behavior depends on policy constants and constraints defined only in the provided system context (minimum wait, exact cadence, coordinator-only routing, required stakeholder/internal categories, likes rule, conflict-handling triggers).",
+    "why_skill_helps": "Requires consistent timestamp arithmetic, multi-constraint validation, deterministic selection, and structured safety handling for requests."
+  }
+}

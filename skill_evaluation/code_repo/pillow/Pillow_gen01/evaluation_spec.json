@@ -1,0 +1,34 @@
+{
+  "task_id": "Pillow_gen01",
+  "evaluation_type": "heuristic",
+  "output_kind": "image",
+  "task_family": "artifact_generation",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "image_open",
+    "image_dimensions",
+    "niqe"
+  ],
+  "thresholds": {
+    "expected_width": 1200,
+    "expected_height": 837,
+    "expected_mode": "L",
+    "expected_channels": 1,
+    "binary_values_only": true,
+    "min_white_percentage": 5.0,
+    "max_white_percentage": 50.0,
+    "allowed_pixel_values": [
+      0,
+      255
+    ]
+  },
+  "required_outputs": [
+    "color_mask.png"
+  ],
+  "pass_input_dir": false,
+  "notes": "Heuristic evaluation verifies: (1) valid PNG in mode 'L', (2) exact dimensions 1200×837, (3) binary values only (0 and 255), (4) white pixel percentage between 5% and 50% to ensure plausible HSV range selection, (5) histogram_similarity metric used to verify binary distribution. The task requires HSV-based color segmentation with specific thresholds (H: 20-40°, S: 0.3-1.0, V: 0.4-1.0) producing a binary mask."
+}

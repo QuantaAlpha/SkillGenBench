@@ -1,0 +1,6 @@
+[source]
+source = "code_repo"
+repo_name = "Pillow"
+repo_slug = "pillow"
+collection_slug = "pillow"
+skill_scope = "task"

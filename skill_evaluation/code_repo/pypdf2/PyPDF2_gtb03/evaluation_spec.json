@@ -1,0 +1,21 @@
+{
+  "task_id": "PyPDF2_gtb03",
+  "evaluation_type": "groundtruth",
+  "output_kind": "json",
+  "task_family": "extraction",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/PyPDF2_03/gt.json",
+  "reference_type": "exact",
+  "reference_strategy": "existing_groundtruth",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "json_parse",
+    "json_exact_match"
+  ],
+  "thresholds": {},
+  "required_outputs": [
+    "pdf_metadata.json"
+  ],
+  "pass_input_dir": false,
+  "notes": "Extracts PDF metadata using PyPDF2. Ground truth file exists at groundtruth/PyPDF2_03/gt.json. Exact match evaluation is appropriate for metadata extraction as field values should be deterministic."
+}

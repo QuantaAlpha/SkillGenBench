@@ -1,0 +1,6 @@
+[source]
+source = "code_repo"
+repo_name = "StyleTransfer"
+repo_slug = "styletransfer"
+collection_slug = "styletransfer"
+skill_scope = "task"

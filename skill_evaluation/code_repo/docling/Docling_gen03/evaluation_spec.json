@@ -1,0 +1,28 @@
+{
+  "task_id": "Docling_gen03",
+  "evaluation_type": "heuristic",
+  "output_kind": "json",
+  "task_family": "extraction",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "json_parse",
+    "json_schema",
+    "field_constraints"
+  ],
+  "thresholds": {
+    "min_tables": 1,
+    "min_cells_per_table": 1,
+    "require_rowspan_colspan": true,
+    "require_provenance": true,
+    "require_metadata": true
+  },
+  "required_outputs": [
+    "tables_output.json"
+  ],
+  "pass_input_dir": false,
+  "notes": "Validates DoclingDocument JSON structure with tables containing cells that have explicit rowspan/colspan attributes and provenance linking. Checks for: (1) valid JSON parsing, (2) presence of DoclingDocument schema keys (metadata, body/tables array), (3) at least one table element with structured cells, (4) cells must have rowspan and colspan attributes explicitly set, (5) cells must reference provenance via prov array indices, (6) provenance entries must link to valid page numbers, (7) merged cells should show span values > 1 where applicable. No exact groundtruth comparison since table extraction may vary by implementation, but structural requirements are deterministic."
+}

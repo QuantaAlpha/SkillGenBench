@@ -1,0 +1,1 @@
+Kokoro is an open-weight text-to-speech model with eighty-two million parameters. Despite its lightweight architecture, it delivers comparable quality to larger models while being significantly faster and more cost-efficient. The model supports multiple languages including English, Spanish, French, and Japanese.

@@ -1,0 +1,6 @@
+[source]
+source = "code_repo"
+repo_name = "Librosa"
+repo_slug = "librosa"
+collection_slug = "librosa"
+skill_scope = "task"

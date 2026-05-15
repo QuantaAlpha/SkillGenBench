@@ -1,0 +1,24 @@
+{
+  "task_id": "Librosa_gen01",
+  "evaluation_type": "reference",
+  "output_kind": "json",
+  "task_family": "detection_or_classification",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/Librosa_gen01/beats_reference.json",
+  "reference_type": "json",
+  "reference_strategy": "beat_timestamps_with_tolerance",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "json_parse",
+    "json_exact_match"
+  ],
+  "thresholds": {
+    "beat_time_tolerance_seconds": 0.05,
+    "min_beat_match_ratio": 0.9
+  },
+  "required_outputs": [
+    "beats.json"
+  ],
+  "pass_input_dir": false,
+  "notes": "Reference-based evaluation comparing detected beat timestamps against ground truth generated using Librosa's beat_track function with sr=22050 and default hop_length=512. Validates: (1) JSON structure with 'beat_times' key, (2) array of floats in ascending order, (3) beat positions match reference within 0.05s tolerance. The tolerance accounts for minor variations in beat detection algorithms while ensuring the core detection logic and frame-to-time conversion are correct."
+}

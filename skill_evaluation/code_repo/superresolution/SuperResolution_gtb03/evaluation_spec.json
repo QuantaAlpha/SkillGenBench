@@ -1,0 +1,26 @@
+{
+  "task_id": "SuperResolution_gtb03",
+  "evaluation_type": "reference",
+  "output_kind": "image",
+  "task_family": "artifact_transform",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/SuperResolution_03/gt.png",
+  "reference_type": "reference_output",
+  "reference_strategy": "existing_groundtruth",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "image_open",
+    "ssim",
+    "psnr"
+  ],
+  "thresholds": {
+    "ssim_min": 0.85,
+    "psnr_min": 25.0,
+    "lpips_max": 0.25
+  },
+  "required_outputs": [
+    "super_resolved_rrdn.png"
+  ],
+  "pass_input_dir": false,
+  "notes": "Super-resolution with GAN-based RRDN model. Reference output exists but neural network outputs may vary slightly due to implementation differences, hardware precision, or library versions. Using reference evaluation with perceptual metrics (SSIM, PSNR, LPIPS) and reasonable thresholds to allow for minor variations while ensuring quality. Image dimensions check ensures proper upscaling occurred."
+}

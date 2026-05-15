@@ -1,0 +1,6 @@
+[source]
+source = "code_doc"
+repo_name = "beautifulsoup4"
+repo_slug = "beautifulsoup4"
+collection_slug = "beautifulsoup4"
+skill_scope = "task"

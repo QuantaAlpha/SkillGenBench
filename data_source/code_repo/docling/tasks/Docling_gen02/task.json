@@ -1,0 +1,14 @@
+{
+  "task_id": "Docling_gen02",
+  "source": "code_repo",
+  "repo_name": "Docling",
+  "repo_slug": "docling",
+  "collection_slug": "docling",
+  "skill_scope": "task",
+  "available_modes": [
+    "good_skill"
+  ],
+  "submission_kind": "script",
+  "submission_target_file": "",
+  "expected_output_file": "candidate_007_ocr.html",
+}

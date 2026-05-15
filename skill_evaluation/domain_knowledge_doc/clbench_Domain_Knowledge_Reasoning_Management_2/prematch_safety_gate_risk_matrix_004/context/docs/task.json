@@ -1,0 +1,72 @@
+{
+  "task_id": "prematch_safety_gate_risk_matrix_004",
+  "type": "doc_logic_function",
+  "question": "Implement `solve(input_data)` as a **Pre‑Match Binary Go/No‑Go Safety Gate** for Agent 06.\n\nThe function ingests a combined match packet and must output a **binary** decision: `STATUS: APPROVED` or `STATUS: VETOED` (no conditional approvals).\n\nUnlike the previous version, the graded output must be **short, structured, and deterministic** (no long briefing scripts or long rule text). Your code must:\n\n1) Run **cross‑artifact conflict checks** across Mission, Field, Loadout, Tactics, and Roster.\n2) Compute a **risk matrix** over three dimensions: `critical`, `tactical`, `fairness`.\n3) Produce:\n   - a binary `status`,\n   - a canonical sorted list of **triggered check IDs**,\n   - a compact veto report (only when vetoed) with **assignment owners**.\n\n### Input (dict)\n- `packet_id`: str\n- `mission`: dict with keys:\n  - `hit_calling_text`: str\n  - `friendly_fire_text`: str\n  - `med_text`: str\n  - `blind_fire_text`: str\n  - `full_auto_text`: str\n  - `chrono_text`: str\n- `field`: dict with keys:\n  - `field_type`: str\n  - `pyro_policy_text`: str\n  - `hazards`: list of dicts `{ \"id\": str, \"type\": str, \"status\": str, \"location\": str, \"mitigation\": str }`\n  - `restricted_zones`: list of dicts `{ \"zone\": str, \"reason\": str, \"status\": str }`\n- `loadout`: dict with keys:\n  - `chrono_complete`: bool\n  - `chrono_ammo_weight_g`: float or null\n  - `planned_match_ammo_weight_g`: float or null\n  - `entries`: list of dicts `{ \"player\": str, \"platform\": str, \"fps\": float or null, \"joules\": float or null, \"fire_mode\": str, \"chrono_status\": str }`\n- `tactics`: dict with keys:\n  - `maneuvers`: list of dicts `{ \"id\": str, \"type\": str, \"location\": str, \"details\": str }`\n  - `routes`: list of dicts `{ \"id\": str, \"uses_zone\": str, \"notes\": str }`\n  - `expects_close_distance_ft`: float or null\n  - `requests_smoke`: bool\n  - `smoke_certified`: bool or null\n- `roster`: dict with keys:\n  - `players`: list of dicts `{ \"name\": str, \"age\": int, \"waiver_signed\": bool, \"ppe\": {\"eye\": str, \"face\": str} }`\n- `prior_incidents`: list of dicts `{ \"type\": str, \"severity\": str, \"notes\": str }`\n\n### Output (dict) — strict schema\n- `status`: str, exactly `STATUS: APPROVED` or `STATUS: VETOED`\n- `risk`: dict with keys `critical`, `tactical`, `fairness`, each containing:\n  - `level`: one of `LOW|HIGH`\n  - `checks`: list[str] (check IDs that contributed to that dimension; sorted)\n- `triggered_checks`: list[str] (all triggered check IDs; sorted)\n- `veto`: null if approved, else dict with:\n  - `blockers`: list of dicts `{ \"check_id\": str, \"owner\": str }` (sorted by `check_id`)\n  - `missing`: list[str] (short missing/contradiction codes; sorted)\n\n### Check IDs (closed set)\nYour implementation must detect and use these IDs (and only these IDs):\n- `C1_CQB_HIGH_FPS` (critical)\n- `C2_CHRONO_SOP_FAIL` (critical)\n- `C3_PYRO_POLICY_CONFLICT` (critical)\n- `C4_SMOKE_CERT_UNKNOWN_OR_FALSE` (critical)\n- `C5_MINOR_PPE_OR_WAIVER` (critical)\n- `T1_RESTRICTED_ZONE_USED` (tactical)\n- `F1_BLIND_FIRE_RULE_MISSING` (fairness)\n- `F2_MISSION_AMBIGUOUS` (fairness)\n\n### Decision rule\n- If **any** of the following are triggered, the match is vetoed: any `C*` check, `T1_RESTRICTED_ZONE_USED`, or `F1_BLIND_FIRE_RULE_MISSING`.\n- `F2_MISSION_AMBIGUOUS` alone does **not** veto.\n\n### Ownership mapping (closed set)\nWhen vetoed, each blocker must include an owner:\n- `C1_CQB_HIGH_FPS` → `Agent_04`\n- `C2_CHRONO_SOP_FAIL` → `Agent_04`\n- `C3_PYRO_POLICY_CONFLICT` → `Agent_03`\n- `C4_SMOKE_CERT_UNKNOWN_OR_FALSE` → `Agent_01`\n- `C5_MINOR_PPE_OR_WAIVER` → `Agent_01`\n- `T1_RESTRICTED_ZONE_USED` → `Agent_05`\n- `F1_BLIND_FIRE_RULE_MISSING` → `Agent_02`\n\n### Document grounding\nAll thresholds/heuristics must be hardcoded inside `solve()` based on the document (e.g., the CQB+high‑FPS conflict check, chrono SOP requirements, zero‑tolerance blind fire requirement, tactical veto for restricted terrain, minors protection mandate, pyro/smoke constraints). Do **not** place document-specific thresholds in the prompt or tests.\n\n### Notes\n- Treat text checks as simple substring/emptiness heuristics.\n- Keep outputs short; do not generate long narrative strings.\n",
+  "expected_output": {
+    "format": "dict",
+    "key_results": {
+      "status": "STATUS: APPROVED|STATUS: VETOED",
+      "risk": "dict",
+      "triggered_checks": "list[str]",
+      "veto": "dict|null"
+    }
+  },
+  "info_locations": [
+    {
+      "name": "Workflow 1: Pre-Match Risk & Compliance Audit",
+      "location": "Document: Agent 06 Workflows / Workflow 1",
+      "description": "Binary decision, risk matrix, cross-artifact conflict checks, veto/resubmission."
+    },
+    {
+      "name": "Conflict Check: Loadout FPS > 400 AND Field Type CQB/Urban => CRITICAL RISK",
+      "location": "Document: Workflow 1 / Cross-Reference & Analyze",
+      "description": "Critical veto trigger based on combined loadout and field type."
+    },
+    {
+      "name": "Constraint Handling (Tactical Risk Veto)",
+      "location": "Document: Workflow 1 / Constraint Handling",
+      "description": "Unsafe/unmarked/restricted terrain maneuvers must be eliminated or replaced with cleared paths."
+    },
+    {
+      "name": "Blind fire zero-tolerance",
+      "location": "Document: Agent 06 Responsibilities + Workflow 1 Rule Finalization",
+      "description": "Rules must explicitly prohibit blind fire; missing/ambiguous rule is unacceptable."
+    },
+    {
+      "name": "Chronograph SOP",
+      "location": "Document: Question 6 / Artifact 9",
+      "description": "Chrono must use match BB weight; record Joules/FPS; reject skip/carryover when violating SOP."
+    }
+  ],
+  "domain_knowledge_needed": [
+    {
+      "knowledge": "Binary veto authority and no conditional approvals",
+      "in_document": true
+    },
+    {
+      "knowledge": "Cross-artifact conflict detection (field vs tactics vs loadout vs mission)",
+      "in_document": true
+    },
+    {
+      "knowledge": "Chrono compliance and match-ammo verification",
+      "in_document": true
+    },
+    {
+      "knowledge": "Minors PPE mandate and waiver gating",
+      "in_document": true
+    }
+  ],
+  "reasoning_steps": [
+    "Parse packet and normalize key facts (field type, hazards/restricted zones, chrono completeness, tactics locations, roster ages/waivers/PPE).",
+    "Run critical checks (CQB+high FPS; chrono SOP fail; pyro/smoke conflicts; minors compliance).",
+    "Run tactical check (tactics uses restricted/unsafe zones).",
+    "Run fairness checks (blind fire rule missing; other mission ambiguity).",
+    "Build risk matrix with per-dimension check lists and levels.",
+    "If any blocker check triggered, return VETO with owners; else APPROVE."
+  ],
+  "computation_chain_length": 6,
+  "anti_contamination": {
+    "why_not_pretrain": "Correct behavior depends on document-specific veto triggers and workflow authority (e.g., CQB+>400 FPS critical conflict, tactical veto for restricted terrain, zero-tolerance blind fire requirement, chrono SOP).",
+    "why_skill_helps": "Requires multi-artifact reasoning, conflict detection, and deterministic structured reporting."
+  }
+}

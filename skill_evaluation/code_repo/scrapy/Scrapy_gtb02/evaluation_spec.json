@@ -1,0 +1,23 @@
+{
+  "task_id": "Scrapy_gtb02",
+  "evaluation_type": "groundtruth",
+  "output_kind": "csv",
+  "task_family": "analysis",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/Scrapy_02/gt.csv",
+  "reference_type": "exact",
+  "reference_strategy": "existing_groundtruth",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "csv_parse",
+    "csv_exact_match"
+  ],
+  "thresholds": {
+    "threshold": 0.9
+  },
+  "required_outputs": [
+    "humor_quotes.csv"
+  ],
+  "pass_input_dir": false,
+  "notes": "Task requires reading URL from input file, scraping quotes with Scrapy, and outputting CSV with author and text columns. Groundtruth comparison at 0.9 threshold allows minor formatting differences."
+}

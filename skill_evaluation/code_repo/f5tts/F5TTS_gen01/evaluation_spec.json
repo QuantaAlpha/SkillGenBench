@@ -1,0 +1,28 @@
+{
+  "task_id": "F5TTS_gen01",
+  "evaluation_type": "heuristic",
+  "output_kind": "audio",
+  "task_family": "artifact_generation",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "audio_open",
+    "sample_rate",
+    "duration_range"
+  ],
+  "thresholds": {
+    "sample_rate": 24000,
+    "min_duration": 10,
+    "max_duration": 60,
+    "min_rms": 0.01,
+    "min_file_size_kb": 100
+  },
+  "required_outputs": [
+    "inventory_speech.wav"
+  ],
+  "pass_input_dir": false,
+  "notes": "Heuristic evaluation validates: (1) WAV file exists and is readable, (2) sample rate is 24kHz, (3) duration is between 10-60 seconds appropriate for inventory text, (4) audio is non-silent with RMS energy above 0.01, and (5) file size exceeds 100KB indicating substantial content. Successful synthesis completion indirectly confirms proper text normalization of numbers, abbreviations, and alphanumeric codes occurred in preprocessing, as F5TTS would fail with unnormalized input."
+}

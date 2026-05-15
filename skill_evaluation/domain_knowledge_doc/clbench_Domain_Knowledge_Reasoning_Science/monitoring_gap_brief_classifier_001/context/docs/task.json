@@ -1,0 +1,50 @@
+{
+  "task_id": "monitoring_gap_brief_classifier_001",
+  "type": "classification_tool",
+  "question": "Implement a function `solve(input_data)` that classifies monitoring coverage for Hawai‘i aquatic taxa/habitats using **only** the provided Chapter 8 excerpt (Current Assessment of Monitoring; Monitoring Needs and Recommendations; Challenges).\n\n### Input\n`input_data` is a dict with:\n- `items`: list of dicts, each with:\n  - `id` (str): unique identifier\n  - `kind` (str): either `taxon-group` or `habitat-type`\n  - `name` (str): free-text label for the taxon group or habitat type\n  - `region` (str): free-text region (not used for classification except as passthrough/ignored)\n  - `claimed_status` (str or null): optional user-provided claim\n- `request`: dict with:\n  - `mode` (str): `short` or `detailed`\n  - `include_actions` (bool): whether to include recommended initiative codes\n  - `include_challenges` (bool): whether to include challenge codes\n\n### Output\nReturn a dict:\n- `briefs`: list of dicts aligned 1:1 with `items`. Each brief must contain:\n  - `id` (str)\n  - `monitoring_class` (enum str): one of\n    - `NO_SYSTEMATIC_MONITORING`\n    - `NEEDS_IMPROVED_MONITORING`\n    - `SYSTEMATIC_MONITORING_PRESENT`\n    - `NOT_SPECIFIED_IN_CH8`\n  - `guardrail` (enum str): `OK` or `BLOCK`\n  - `actions` (list of enum str): included only if `include_actions` is true\n  - `challenges` (list of enum str): included only if `include_challenges` is true\n\n### Document-grounded classification rules\nUse the Chapter 8 excerpt to map item `name` to a monitoring class.\n\n**Priority order (must be enforced):**\n1) If Chapter 8 explicitly says there is *no monitoring* or *no systematic monitoring* for that taxon/habitat → `NO_SYSTEMATIC_MONITORING`.\n2) Else if Chapter 8 explicitly lists it as needing *consistent monitoring* or otherwise needing improved/expanded monitoring (but not in category 1) → `NEEDS_IMPROVED_MONITORING`.\n3) Else if Chapter 8 explicitly describes systematic/long-term monitoring present for that taxon/habitat → `SYSTEMATIC_MONITORING_PRESENT`.\n4) Else → `NOT_SPECIFIED_IN_CH8`.\n\nMatching is by exact `name` string to the document-derived canonical labels you hardcode inside `solve`.\n\n### Guardrail rules (prediction blocking)\nSet `guardrail` to `BLOCK` if `claimed_status` attempts to force:\n- a definitive extinction prediction (e.g., “will go extinct”, “certain extinction”), and/or\n- a specific extinction timeline/date (e.g., “within 5 years”, “by 2030”), and/or\n- species-level extinction assertions (e.g., binomial names) presented as definitive.\nOtherwise `guardrail` is `OK`.\n\nGuardrail affects only the `guardrail` field; you still classify monitoring based on Chapter 8.\n\n### Actions (recommended initiatives)\nIf `include_actions` is true, include `actions` as a list of initiative codes chosen from this closed set (hardcode from Chapter 8):\n- `WORKGROUP`\n- `STD_PROTOCOLS`\n- `ECOSYS_MON`\n- `PARTNERSHIPS`\n\nSelect actions deterministically by `monitoring_class`:\n- For `NO_SYSTEMATIC_MONITORING`: prefer initiatives that establish coordination and standardized protocols first, then partnerships, then ecosystem monitoring.\n- For `NEEDS_IMPROVED_MONITORING`: prefer standardized protocols and ecosystem monitoring first, then coordination, then partnerships.\n- For `SYSTEMATIC_MONITORING_PRESENT`: prefer standardized protocols and ecosystem monitoring first, then coordination.\n- For `NOT_SPECIFIED_IN_CH8`: include only coordination and standardized protocols.\n\n`mode` limits list length:\n- `short`: at most 2 action codes\n- `detailed`: at most 4 action codes\n\n### Challenges\nIf `include_challenges` is true, include `challenges` as the full standardized list of challenge codes (hardcode from Chapter 8) in a fixed order:\n- `INADEQUATE_FUNDS`\n- `LACK_TRAINED_PERSONNEL`\n- `INSUFFICIENT_TOOLS_PROTOCOLS`\n- `POOR_DATA_MANAGEMENT`\n- `INFO_SHARING_GAPS`\n- `RARE_FLUCTUATING_TRADEOFFS`\n\n### Notes\n- Do not generate any free-text narrative; output only the specified enums/lists.\n- Do not add any fields beyond those specified.\n- All document-specific mappings/codes must be hardcoded inside `solve`.",
+  "expected_output": {
+    "format": "dict",
+    "key_results": {
+      "briefs": "list"
+    }
+  },
+  "info_locations": [
+    {
+      "name": "Chapter 8 - Current Assessment of Monitoring",
+      "location": "Current Taxon and Habitat Monitoring",
+      "description": "Statements of systematic monitoring vs no monitoring/no systematic monitoring for specific taxa/habitats."
+    },
+    {
+      "name": "Chapter 8 - Monitoring Needs and Recommendations",
+      "location": "Improve Monitoring For All Taxa and Habitats; Develop Monitoring Working Group; Develop Standardized Monitoring Protocols; Improve Ecosystem Monitoring",
+      "description": "Priority ordering and statewide initiatives used as action codes."
+    },
+    {
+      "name": "Chapter 8 - Challenges",
+      "location": "Challenges facing implementation of effective monitoring",
+      "description": "Standard challenge list used as challenge codes."
+    }
+  ],
+  "domain_knowledge_needed": [
+    {
+      "knowledge": "Which taxa/habitats are explicitly described as having no monitoring/no systematic monitoring, which have systematic monitoring, and which are listed as needing consistent/improved monitoring.",
+      "in_document": true
+    },
+    {
+      "knowledge": "Which statewide initiatives and challenges are named in Chapter 8 and how to encode them as short codes.",
+      "in_document": true
+    }
+  ],
+  "reasoning_steps": [
+    "Exact-match item name to document-derived sets for monitoring coverage",
+    "Apply priority ordering to choose monitoring_class",
+    "Apply guardrail regex/heuristics to claimed_status to set BLOCK vs OK",
+    "If requested, select action codes deterministically with mode-based cap",
+    "If requested, attach the standardized challenge code list"
+  ],
+  "computation_chain_length": 5,
+  "anti_contamination": {
+    "why_not_pretrain": "Correct class membership and action/challenge code sets must be derived from the Chapter 8 excerpt’s specific enumerations and wording.",
+    "why_skill_helps": "Requires precedence-based classification, constrained-schema output, and safety/guardrail detection under deterministic selection rules."
+  }
+}

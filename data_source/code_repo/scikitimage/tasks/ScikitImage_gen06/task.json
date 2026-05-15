@@ -1,0 +1,14 @@
+{
+  "task_id": "ScikitImage_gen06",
+  "source": "code_repo",
+  "repo_name": "ScikitImage",
+  "repo_slug": "scikitimage",
+  "collection_slug": "scikitimage",
+  "skill_scope": "task",
+  "available_modes": [
+    "good_skill"
+  ],
+  "submission_kind": "script",
+  "submission_target_file": "",
+  "expected_output_file": "cleaned_mask.png",
+}

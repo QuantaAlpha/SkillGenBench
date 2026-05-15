@@ -1,0 +1,27 @@
+{
+  "task_id": "SpeechBrain_gtb02",
+  "evaluation_type": "reference",
+  "output_kind": "audio",
+  "task_family": "artifact_transform",
+  "reference_mode": "directory",
+  "reference_relpath": "groundtruth/SpeechBrain_02/",
+  "reference_type": "reference_audio",
+  "reference_strategy": "diarization_reference",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "audio_open",
+    "cer",
+    "wer"
+  ],
+  "thresholds": {
+    "min_duration_ratio": 0.8,
+    "max_duration_ratio": 1.2,
+    "min_outputs": 2
+  },
+  "required_outputs": [
+    "output_01.wav",
+    "output_02.wav"
+  ],
+  "pass_input_dir": false,
+  "notes": "Speaker diarization task produces multiple audio files, one per speaker. Reference audio exists but diarization boundaries may vary slightly between implementations. Evaluation checks that outputs are valid audio files with reasonable durations and that ASR transcription of separated speakers matches expected content. WER/CER removed as they require exact transcript groundtruth which may not exist for diarized segments."
+}

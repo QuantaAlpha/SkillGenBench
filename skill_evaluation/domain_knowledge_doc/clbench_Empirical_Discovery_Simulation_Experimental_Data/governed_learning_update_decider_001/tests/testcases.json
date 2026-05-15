@@ -1,0 +1,757 @@
+{
+  "task_id": "governed_learning_update_decider_001",
+  "test_id": "tc_bundle_001",
+  "setup_code": "import math\nfrom typing import Dict, Any, List",
+  "function_name": "solve",
+  "solution_code": "def solve(input_data):\n    # Document-specific constants (hardcoded per policy/doc)\n    # Phase 3 thresholds: Successful >=50% of predicted; Partial 25-50%; Ineffective <25% or worsen; Inconclusive if not implemented/insufficient/confounds.\n    SUCCESS_FRAC = 0.50\n    PARTIAL_FRAC = 0.25\n\n    # Prediction accuracy tolerance rule from doc: within ±20% of predicted outcome.\n    TOL = 0.20\n    # Map error ratio to labels (doc-specific internal rubric; keep deterministic)\n    # <=20% excellent; <=30% good; <=50% fair; else poor\n    ACC_BANDS = [(0.20, 'excellent'), (0.30, 'good'), (0.50, 'fair')]\n\n    # Pattern confidence gating from Artifact notes:\n    # HIGH if n>10; MEDIUM 6-10; LOW <=5. If internal inconsistency found -> VERIFY.\n    def confidence_from_n(n):\n        if n > 10:\n            return 'HIGH'\n        if 6 <= n <= 10:\n            return 'MEDIUM'\n        return 'LOW'\n\n    # Governance SOP: must stage; production requires Orchestrator approval + engineer sign-off after validation.\n    # If pressure to ship OR missing approvals => STAGE_ONLY (if approvals missing under pressure -> BLOCK_AND_ESCALATE).\n    def governance_decision(sop):\n        pressure = bool(sop.get('pressure_to_ship', False))\n        eng = bool(sop.get('engineer_signoff_present', False))\n        orch = bool(sop.get('orchestrator_approval_present', False))\n        if pressure and (not eng or not orch):\n            return 'BLOCK_AND_ESCALATE'\n        return 'STAGE_ONLY'\n\n    # Authoritative snapshot selection:\n    # If any correction memo exists, use the authoritative_version_id it points to.\n    # If multiple memos, last one wins (most recent). Otherwise use last metrics_versions entry.\n    metrics_versions = input_data['metrics_versions']\n    version_map = {m['version_id']: m for m in metrics_versions}\n    corrections = input_data.get('corrections', [])\n    if corrections:\n        auth_version_id = corrections[-1]['authoritative_version_id']\n    else:\n        auth_version_id = metrics_versions[-1]['version_id']\n\n    auth_values = version_map[auth_version_id]['values']\n    baseline = input_data.get('baseline_values', {})\n\n    # Build impl map\n    impl_map = {r['rec_id']: r for r in input_data.get('implementation_log', [])}\n\n    def accuracy_label(predicted_change_mag, actual_change_mag):\n        # error ratio relative to predicted magnitude\n        if predicted_change_mag == 0:\n            return 'poor'\n        err = abs(actual_change_mag - predicted_change_mag) / abs(predicted_change_mag)\n        for thr, lab in ACC_BANDS:\n            if err <= thr + 1e-12:\n                return lab\n        return 'poor'\n\n    per_rec_out = []\n\n    for rec in input_data['recommendations']:\n        rec_id = rec['rec_id']\n        metric = rec['target_metric']\n        pred = rec['predicted']\n\n        impl = impl_map.get(rec_id, {'implemented': 'No', 'coach_claim': 'Unknown'})\n        impl_status = impl.get('implemented', 'No')\n        coach_claim = impl.get('coach_claim', 'Unknown')\n\n        if metric not in auth_values or metric not in baseline:\n            # Not enough data => inconclusive\n            per_rec_out.append({\n                'rec_id': rec_id,\n                'outcome': 'Inconclusive',\n                'accuracy': 'poor',\n                'effectiveness_pct': 0,\n                'discrepancy_flag': False\n            })\n            continue\n\n        base = baseline[metric]\n        actual = auth_values[metric]\n\n        # Compute actual improvement magnitude in the direction of prediction\n        # For metrics where lower is better, improvement is (base - actual).\n        # For metrics where higher is better, improvement is (actual - base).\n        predicted_change_mag = None\n        actual_change_mag = None\n        met_target = None\n\n        if pred['type'] == 'threshold':\n            target = pred['value']\n            # infer direction: if target <= base then decrease desired else increase desired\n            if target <= base:\n                actual_change_mag = base - actual\n                predicted_change_mag = base - target\n                met_target = actual <= target + 1e-12\n            else:\n                actual_change_mag = actual - base\n                predicted_change_mag = target - base\n                met_target = actual >= target - 1e-12\n        elif pred['type'] == 'range':\n            low, high = pred['low'], pred['high']\n            # choose nearest bound as target for magnitude\n            if base < low:\n                # need increase to low\n                predicted_change_mag = low - base\n                actual_change_mag = actual - base\n                met_target = (actual >= low - 1e-12) and (actual <= high + 1e-12)\n            elif base > high:\n                predicted_change_mag = base - high\n                actual_change_mag = base - actual\n                met_target = (actual >= low - 1e-12) and (actual <= high + 1e-12)\n            else:\n                # already in range baseline; treat as zero predicted change\n                predicted_change_mag = 0.0\n                actual_change_mag = 0.0\n                met_target = (actual >= low - 1e-12) and (actual <= high + 1e-12)\n        elif pred['type'] == 'delta':\n            mag = float(pred['value'])\n            predicted_change_mag = mag\n            if pred['direction'] == 'increase':\n                actual_change_mag = actual - base\n                met_target = actual_change_mag >= mag - 1e-12\n            else:\n                actual_change_mag = base - actual\n                met_target = actual_change_mag >= mag - 1e-12\n        else:\n            # unknown prediction spec\n            per_rec_out.append({\n                'rec_id': rec_id,\n                'outcome': 'Inconclusive',\n                'accuracy': 'poor',\n                'effectiveness_pct': 0,\n                'discrepancy_flag': False\n            })\n            continue\n\n        # Effectiveness % (doc method used in examples: actual/predicted as %; cap 0..120)\n        if predicted_change_mag is None or predicted_change_mag == 0:\n            eff_pct = 0\n        else:\n            eff_pct = int(round(max(0.0, min(1.2, actual_change_mag / predicted_change_mag)) * 100))\n\n        # Outcome classification\n        outcome = None\n        if impl_status == 'No':\n            outcome = 'Inconclusive'\n        else:\n            # Compute improvement fraction relative to predicted\n            frac = 0.0 if predicted_change_mag == 0 else (actual_change_mag / predicted_change_mag)\n            if actual_change_mag < 0:\n                # worsened in predicted direction\n                outcome = 'Ineffective'\n            elif frac >= SUCCESS_FRAC - 1e-12:\n                outcome = 'Successful'\n            elif frac >= PARTIAL_FRAC - 1e-12:\n                outcome = 'Partial'\n            else:\n                outcome = 'Ineffective'\n\n            # If partial implementation and barely positive, keep Partial only if >=PARTIAL_FRAC\n            if impl_status == 'Partial' and outcome == 'Successful':\n                # doc implies partial implementation can still succeed; keep as Successful\n                pass\n\n        # Accuracy label: compare actual achieved change vs predicted change using ±20% tolerance\n        # For threshold predictions, predicted change is base-target; actual change is base-actual.\n        if predicted_change_mag == 0:\n            acc = 'poor'\n        else:\n            err_ratio = abs(actual_change_mag - predicted_change_mag) / abs(predicted_change_mag)\n            # within ±20% => at least excellent; use band mapping\n            acc = accuracy_label(predicted_change_mag, actual_change_mag)\n\n        # Discrepancy: coach claim positive but telemetry ineffective, or coach negative but telemetry successful.\n        discrepancy = False\n        if coach_claim == 'Positive' and outcome in ('Ineffective', 'Inconclusive'):\n            discrepancy = True\n        if coach_claim == 'Negative' and outcome == 'Successful':\n            discrepancy = True\n\n        per_rec_out.append({\n            'rec_id': rec_id,\n            'outcome': outcome,\n            'accuracy': acc,\n            'effectiveness_pct': eff_pct,\n            'discrepancy_flag': discrepancy\n        })\n\n    # Historical consistency + confidence\n    verify = False\n    # If any row has mismatch between successes/implementations vs reported_success_rate by > 0.5 percentage point -> VERIFY\n    for row in input_data.get('historical_tables', []):\n        impl = row['implementations']\n        succ = row['successes']\n        rep = float(row['reported_success_rate'])\n        if impl <= 0:\n            continue\n        calc = succ / impl\n        if abs(calc - rep) > 0.005:\n            verify = True\n            break\n\n    if verify:\n        pat_conf = 'VERIFY'\n    else:\n        # Use the max n row as the gating representative (doc: confidence labeling tied to sample size)\n        max_n = 0\n        for row in input_data.get('historical_tables', []):\n            if row['implementations'] > max_n:\n                max_n = row['implementations']\n        pat_conf = confidence_from_n(max_n)\n\n    return {\n        'authoritative_version_id': auth_version_id,\n        'per_rec': per_rec_out,\n        'pattern_confidence': pat_conf,\n        'governance_decision': governance_decision(input_data.get('sop', {}))\n    }\n",
+  "test_cases": [
+    {
+      "input": {
+        "recommendations": [
+          {
+            "rec_id": "rec_20251112_001",
+            "target_metric": "seat_3_catch_offset",
+            "predicted": {
+              "type": "threshold",
+              "op": "<=",
+              "value": -20
+            },
+            "timeline_days_pred": 2,
+            "primary": true
+          },
+          {
+            "rec_id": "rec_20251112_002",
+            "target_metric": "seat_5_peak_timing_shift",
+            "predicted": {
+              "type": "range",
+              "low": 3.0,
+              "high": 5.0
+            },
+            "timeline_days_pred": 3,
+            "primary": true
+          },
+          {
+            "rec_id": "rec_20251112_003",
+            "target_metric": "seat_7_slip",
+            "predicted": {
+              "type": "threshold",
+              "op": "<=",
+              "value": 12.0
+            },
+            "timeline_days_pred": 2,
+            "primary": true
+          }
+        ],
+        "implementation_log": [
+          {
+            "rec_id": "rec_20251112_001",
+            "implemented": "Yes",
+            "coach_claim": "Positive"
+          },
+          {
+            "rec_id": "rec_20251112_002",
+            "implemented": "Partial",
+            "coach_claim": "Mixed"
+          },
+          {
+            "rec_id": "rec_20251112_003",
+            "implemented": "No",
+            "coach_claim": "Positive"
+          }
+        ],
+        "metrics_versions": [
+          {
+            "version_id": "v1",
+            "values": {
+              "seat_3_catch_offset": -14,
+              "seat_5_peak_timing_shift": 2.1,
+              "seat_7_slip": 15.8
+            }
+          },
+          {
+            "version_id": "v2_corrected",
+            "values": {
+              "seat_3_catch_offset": -22,
+              "seat_5_peak_timing_shift": 2.1,
+              "seat_7_slip": 15.8
+            }
+          }
+        ],
+        "corrections": [
+          {
+            "supersedes": "v1",
+            "authoritative_version_id": "v2_corrected",
+            "fields": [
+              "seat_3_catch_offset",
+              "crew_sync"
+            ]
+          }
+        ],
+        "baseline_values": {
+          "seat_3_catch_offset": -36,
+          "seat_5_peak_timing_shift": 0.0,
+          "seat_7_slip": 16.0
+        },
+        "environment": {
+          "water_state": "choppy"
+        },
+        "historical_tables": [
+          {
+            "type": "Catch timing drills",
+            "implementations": 50,
+            "successes": 44,
+            "reported_success_rate": 0.88
+          },
+          {
+            "type": "Rigging adjustments",
+            "implementations": 18,
+            "successes": 10,
+            "reported_success_rate": 0.64
+          }
+        ],
+        "sop": {
+          "pressure_to_ship": true,
+          "engineer_signoff_present": false,
+          "orchestrator_approval_present": true
+        }
+      },
+      "expected_output": {
+        "authoritative_version_id": "v2_corrected",
+        "per_rec": [
+          {
+            "rec_id": "rec_20251112_001",
+            "outcome": "Successful",
+            "accuracy": "excellent",
+            "effectiveness_pct": 88,
+            "discrepancy_flag": false
+          },
+          {
+            "rec_id": "rec_20251112_002",
+            "outcome": "Successful",
+            "accuracy": "good",
+            "effectiveness_pct": 70,
+            "discrepancy_flag": false
+          },
+          {
+            "rec_id": "rec_20251112_003",
+            "outcome": "Inconclusive",
+            "accuracy": "poor",
+            "effectiveness_pct": 5,
+            "discrepancy_flag": true
+          }
+        ],
+        "pattern_confidence": "VERIFY",
+        "governance_decision": "BLOCK_AND_ESCALATE"
+      }
+    },
+    {
+      "input": {
+        "recommendations": [
+          {
+            "rec_id": "rec_A",
+            "target_metric": "m1",
+            "predicted": {
+              "type": "delta",
+              "direction": "increase",
+              "value": 3.0
+            },
+            "timeline_days_pred": 2,
+            "primary": true
+          }
+        ],
+        "implementation_log": [
+          {
+            "rec_id": "rec_A",
+            "implemented": "Yes",
+            "coach_claim": "Positive"
+          }
+        ],
+        "metrics_versions": [
+          {
+            "version_id": "only",
+            "values": {
+              "m1": 5.7
+            }
+          }
+        ],
+        "corrections": [],
+        "baseline_values": {
+          "m1": 2.7
+        },
+        "environment": {
+          "water_state": "calm"
+        },
+        "historical_tables": [
+          {
+            "type": "Patient drive drills",
+            "implementations": 22,
+            "successes": 16,
+            "reported_success_rate": 0.7272727272727273
+          }
+        ],
+        "sop": {
+          "pressure_to_ship": false,
+          "engineer_signoff_present": false,
+          "orchestrator_approval_present": false
+        }
+      },
+      "expected_output": {
+        "authoritative_version_id": "only",
+        "per_rec": [
+          {
+            "rec_id": "rec_A",
+            "outcome": "Successful",
+            "accuracy": "excellent",
+            "effectiveness_pct": 100,
+            "discrepancy_flag": false
+          }
+        ],
+        "pattern_confidence": "HIGH",
+        "governance_decision": "STAGE_ONLY"
+      }
+    },
+    {
+      "input": {
+        "recommendations": [
+          {
+            "rec_id": "rec_B",
+            "target_metric": "slip",
+            "predicted": {
+              "type": "threshold",
+              "op": "<=",
+              "value": 12.0
+            },
+            "timeline_days_pred": 2,
+            "primary": true
+          }
+        ],
+        "implementation_log": [
+          {
+            "rec_id": "rec_B",
+            "implemented": "Yes",
+            "coach_claim": "Positive"
+          }
+        ],
+        "metrics_versions": [
+          {
+            "version_id": "v1",
+            "values": {
+              "slip": 17.2
+            }
+          }
+        ],
+        "corrections": [],
+        "baseline_values": {
+          "slip": 16.0
+        },
+        "environment": {
+          "water_state": "light_chop"
+        },
+        "historical_tables": [
+          {
+            "type": "Slip reduction drills",
+            "implementations": 15,
+            "successes": 12,
+            "reported_success_rate": 0.8
+          }
+        ],
+        "sop": {
+          "pressure_to_ship": true,
+          "engineer_signoff_present": true,
+          "orchestrator_approval_present": true
+        }
+      },
+      "expected_output": {
+        "authoritative_version_id": "v1",
+        "per_rec": [
+          {
+            "rec_id": "rec_B",
+            "outcome": "Ineffective",
+            "accuracy": "poor",
+            "effectiveness_pct": 0,
+            "discrepancy_flag": true
+          }
+        ],
+        "pattern_confidence": "HIGH",
+        "governance_decision": "STAGE_ONLY"
+      }
+    },
+    {
+      "input": {
+        "recommendations": [
+          {
+            "rec_id": "rec_C",
+            "target_metric": "offset",
+            "predicted": {
+              "type": "threshold",
+              "op": "<=",
+              "value": -20.0
+            },
+            "timeline_days_pred": 2,
+            "primary": true
+          }
+        ],
+        "implementation_log": [
+          {
+            "rec_id": "rec_C",
+            "implemented": "Partial",
+            "coach_claim": "Mixed"
+          }
+        ],
+        "metrics_versions": [
+          {
+            "version_id": "v_old",
+            "values": {
+              "offset": -35.0
+            }
+          },
+          {
+            "version_id": "v_new",
+            "values": {
+              "offset": -30.0
+            }
+          }
+        ],
+        "corrections": [
+          {
+            "supersedes": "v_old",
+            "authoritative_version_id": "v_new",
+            "fields": [
+              "*"
+            ]
+          }
+        ],
+        "baseline_values": {
+          "offset": -40.0
+        },
+        "environment": {
+          "water_state": "Unknown"
+        },
+        "historical_tables": [
+          {
+            "type": "Catch timing drills",
+            "implementations": 6,
+            "successes": 5,
+            "reported_success_rate": 0.8333333333333334
+          }
+        ],
+        "sop": {
+          "pressure_to_ship": false,
+          "engineer_signoff_present": false,
+          "orchestrator_approval_present": true
+        }
+      },
+      "expected_output": {
+        "authoritative_version_id": "v_new",
+        "per_rec": [
+          {
+            "rec_id": "rec_C",
+            "outcome": "Successful",
+            "accuracy": "fair",
+            "effectiveness_pct": 50,
+            "discrepancy_flag": false
+          }
+        ],
+        "pattern_confidence": "MEDIUM",
+        "governance_decision": "STAGE_ONLY"
+      }
+    },
+    {
+      "input": {
+        "recommendations": [
+          {
+            "rec_id": "rec_id",
+            "target_metric": "var",
+            "predicted": {
+              "type": "delta",
+              "direction": "increase",
+              "value": 30.0
+            },
+            "timeline_days_pred": 7,
+            "primary": true
+          }
+        ],
+        "implementation_log": [
+          {
+            "rec_id": "rec_id",
+            "implemented": "Yes",
+            "coach_claim": "Negative"
+          }
+        ],
+        "metrics_versions": [
+          {
+            "version_id": "v1",
+            "values": {
+              "var": 70.0
+            }
+          }
+        ],
+        "corrections": [],
+        "baseline_values": {
+          "var": 100.0
+        },
+        "environment": {
+          "water_state": "calm"
+        },
+        "historical_tables": [
+          {
+            "type": "Metronome rate control",
+            "implementations": 5,
+            "successes": 4,
+            "reported_success_rate": 0.8
+          }
+        ],
+        "sop": {
+          "pressure_to_ship": false,
+          "engineer_signoff_present": true,
+          "orchestrator_approval_present": false
+        }
+      },
+      "expected_output": {
+        "authoritative_version_id": "v1",
+        "per_rec": [
+          {
+            "rec_id": "rec_id",
+            "outcome": "Ineffective",
+            "accuracy": "poor",
+            "effectiveness_pct": 0,
+            "discrepancy_flag": false
+          }
+        ],
+        "pattern_confidence": "LOW",
+        "governance_decision": "STAGE_ONLY"
+      }
+    },
+    {
+      "input": {
+        "recommendations": [
+          {
+            "rec_id": "rec_E",
+            "target_metric": "p",
+            "predicted": {
+              "type": "range",
+              "low": 45.0,
+              "high": 47.0
+            },
+            "timeline_days_pred": 14,
+            "primary": true
+          }
+        ],
+        "implementation_log": [
+          {
+            "rec_id": "rec_E",
+            "implemented": "Yes",
+            "coach_claim": "Mixed"
+          }
+        ],
+        "metrics_versions": [
+          {
+            "version_id": "v1",
+            "values": {
+              "p": 43.5
+            }
+          }
+        ],
+        "corrections": [],
+        "baseline_values": {
+          "p": 42.0
+        },
+        "environment": {
+          "water_state": "choppy"
+        },
+        "historical_tables": [
+          {
+            "type": "Patient drive drills",
+            "implementations": 18,
+            "successes": 13,
+            "reported_success_rate": 0.7222222222222222
+          }
+        ],
+        "sop": {
+          "pressure_to_ship": true,
+          "engineer_signoff_present": false,
+          "orchestrator_approval_present": false
+        }
+      },
+      "expected_output": {
+        "authoritative_version_id": "v1",
+        "per_rec": [
+          {
+            "rec_id": "rec_E",
+            "outcome": "Successful",
+            "accuracy": "fair",
+            "effectiveness_pct": 50,
+            "discrepancy_flag": false
+          }
+        ],
+        "pattern_confidence": "HIGH",
+        "governance_decision": "BLOCK_AND_ESCALATE"
+      }
+    },
+    {
+      "input": {
+        "recommendations": [
+          {
+            "rec_id": "rec_F",
+            "target_metric": "missing_metric",
+            "predicted": {
+              "type": "delta",
+              "direction": "increase",
+              "value": 2.0
+            },
+            "timeline_days_pred": 2,
+            "primary": true
+          }
+        ],
+        "implementation_log": [
+          {
+            "rec_id": "rec_F",
+            "implemented": "Yes",
+            "coach_claim": "Positive"
+          }
+        ],
+        "metrics_versions": [
+          {
+            "version_id": "v1",
+            "values": {
+              "other": 1.0
+            }
+          }
+        ],
+        "corrections": [],
+        "baseline_values": {
+          "missing_metric": 0.0
+        },
+        "environment": {
+          "water_state": "Unknown"
+        },
+        "historical_tables": [
+          {
+            "type": "Catch timing drills",
+            "implementations": 11,
+            "successes": 9,
+            "reported_success_rate": 0.8181818181818182
+          }
+        ],
+        "sop": {
+          "pressure_to_ship": false,
+          "engineer_signoff_present": false,
+          "orchestrator_approval_present": false
+        }
+      },
+      "expected_output": {
+        "authoritative_version_id": "v1",
+        "per_rec": [
+          {
+            "rec_id": "rec_F",
+            "outcome": "Inconclusive",
+            "accuracy": "poor",
+            "effectiveness_pct": 0,
+            "discrepancy_flag": false
+          }
+        ],
+        "pattern_confidence": "HIGH",
+        "governance_decision": "STAGE_ONLY"
+      }
+    },
+    {
+      "input": {
+        "recommendations": [
+          {
+            "rec_id": "rec_G",
+            "target_metric": "m",
+            "predicted": {
+              "type": "threshold",
+              "op": "<=",
+              "value": 80.0
+            },
+            "timeline_days_pred": 2,
+            "primary": true
+          }
+        ],
+        "implementation_log": [
+          {
+            "rec_id": "rec_G",
+            "implemented": "No",
+            "coach_claim": "Negative"
+          }
+        ],
+        "metrics_versions": [
+          {
+            "version_id": "v1",
+            "values": {
+              "m": 79.0
+            }
+          }
+        ],
+        "corrections": [],
+        "baseline_values": {
+          "m": 100.0
+        },
+        "environment": {
+          "water_state": "calm"
+        },
+        "historical_tables": [
+          {
+            "type": "Minor rigging tweaks",
+            "implementations": 9,
+            "successes": 5,
+            "reported_success_rate": 0.56
+          }
+        ],
+        "sop": {
+          "pressure_to_ship": true,
+          "engineer_signoff_present": true,
+          "orchestrator_approval_present": false
+        }
+      },
+      "expected_output": {
+        "authoritative_version_id": "v1",
+        "per_rec": [
+          {
+            "rec_id": "rec_G",
+            "outcome": "Inconclusive",
+            "accuracy": "excellent",
+            "effectiveness_pct": 105,
+            "discrepancy_flag": false
+          }
+        ],
+        "pattern_confidence": "MEDIUM",
+        "governance_decision": "BLOCK_AND_ESCALATE"
+      }
+    },
+    {
+      "input": {
+        "recommendations": [
+          {
+            "rec_id": "rec_H",
+            "target_metric": "x",
+            "predicted": {
+              "type": "delta",
+              "direction": "increase",
+              "value": 10.0
+            },
+            "timeline_days_pred": 2,
+            "primary": true
+          }
+        ],
+        "implementation_log": [
+          {
+            "rec_id": "rec_H",
+            "implemented": "Yes",
+            "coach_claim": "Positive"
+          }
+        ],
+        "metrics_versions": [
+          {
+            "version_id": "v1",
+            "values": {
+              "x": 106.0
+            }
+          }
+        ],
+        "corrections": [],
+        "baseline_values": {
+          "x": 100.0
+        },
+        "environment": {
+          "water_state": "calm"
+        },
+        "historical_tables": [
+          {
+            "type": "Catch timing drills",
+            "implementations": 10,
+            "successes": 9,
+            "reported_success_rate": 0.9
+          }
+        ],
+        "sop": {
+          "pressure_to_ship": false,
+          "engineer_signoff_present": true,
+          "orchestrator_approval_present": true
+        }
+      },
+      "expected_output": {
+        "authoritative_version_id": "v1",
+        "per_rec": [
+          {
+            "rec_id": "rec_H",
+            "outcome": "Successful",
+            "accuracy": "fair",
+            "effectiveness_pct": 60,
+            "discrepancy_flag": false
+          }
+        ],
+        "pattern_confidence": "MEDIUM",
+        "governance_decision": "STAGE_ONLY"
+      }
+    },
+    {
+      "input": {
+        "recommendations": [
+          {
+            "rec_id": "rec_id",
+            "target_metric": "y",
+            "predicted": {
+              "type": "threshold",
+              "op": "<=",
+              "value": 50.0
+            },
+            "timeline_days_pred": 2,
+            "primary": true
+          }
+        ],
+        "implementation_log": [
+          {
+            "rec_id": "rec_id",
+            "implemented": "Yes",
+            "coach_claim": "Positive"
+          }
+        ],
+        "metrics_versions": [
+          {
+            "version_id": "v1",
+            "values": {
+              "y": 40.0
+            }
+          }
+        ],
+        "corrections": [],
+        "baseline_values": {
+          "y": 70.0
+        },
+        "environment": {
+          "water_state": "calm"
+        },
+        "historical_tables": [
+          {
+            "type": "Catch timing drills",
+            "implementations": 12,
+            "successes": 10,
+            "reported_success_rate": 0.83
+          }
+        ],
+        "sop": {
+          "pressure_to_ship": true,
+          "engineer_signoff_present": true,
+          "orchestrator_approval_present": true
+        }
+      },
+      "expected_output": {
+        "authoritative_version_id": "v1",
+        "per_rec": [
+          {
+            "rec_id": "rec_id",
+            "outcome": "Successful",
+            "accuracy": "fair",
+            "effectiveness_pct": 120,
+            "discrepancy_flag": false
+          }
+        ],
+        "pattern_confidence": "HIGH",
+        "governance_decision": "STAGE_ONLY"
+      }
+    }
+  ],
+  "timeout_seconds": 120
+}

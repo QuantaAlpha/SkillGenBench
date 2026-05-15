@@ -1,0 +1,21 @@
+{
+  "task_id": "FunASR_gtb02",
+  "evaluation_type": "groundtruth",
+  "output_kind": "text",
+  "task_family": "analysis",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/FunASR_02/gt.txt",
+  "reference_type": "exact",
+  "reference_strategy": "existing_groundtruth",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "text_nonempty",
+    "normalized_exact_match"
+  ],
+  "thresholds": {},
+  "required_outputs": [
+    "transcription_en.txt"
+  ],
+  "pass_input_dir": false,
+  "notes": "Speech recognition task using FunASR on English audio. Ground truth transcript exists at groundtruth/FunASR_02/gt.txt. Evaluation uses normalized exact match to account for minor formatting differences in transcription output."
+}

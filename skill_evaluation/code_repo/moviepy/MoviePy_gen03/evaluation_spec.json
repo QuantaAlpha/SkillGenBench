@@ -1,0 +1,36 @@
+{
+  "task_id": "MoviePy_gen03",
+  "evaluation_type": "heuristic",
+  "output_kind": "video",
+  "task_family": "artifact_transform",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/input_video.mp4",
+  "reference_type": "input_video",
+  "reference_strategy": "compare_properties_and_detect_watermark",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "video_open",
+    "temporal_consistency",
+    "colorfulness"
+  ],
+  "thresholds": {
+    "duration_tolerance_seconds": 0.1,
+    "expected_resolution_width": 3840,
+    "expected_resolution_height": 2160,
+    "watermark_region_x_start": 3600,
+    "watermark_region_x_end": 3830,
+    "watermark_region_y_start": 2120,
+    "watermark_region_y_end": 2150,
+    "min_white_pixel_ratio": 0.01,
+    "sample_frame_positions": [
+      0.25,
+      0.5,
+      0.75
+    ]
+  },
+  "required_outputs": [
+    "watermarked_output.mp4"
+  ],
+  "pass_input_dir": false,
+  "notes": "Heuristic evaluation verifies: (1) valid MP4 output, (2) duration matches input within 0.1s, (3) resolution preserved at 3840x2160, (4) white text watermark detected in bottom-right region (x:3600-3830, y:2120-2150) across sampled frames at 25%, 50%, 75% of duration, (5) temporal consistency maintained. The watermark detection checks for presence of white/bright pixels in the specified region indicating text overlay."
+}

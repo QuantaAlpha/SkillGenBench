@@ -1,0 +1,6 @@
+[source]
+source = "code_repo"
+repo_name = "AnimeGANv3"
+repo_slug = "animeganv3"
+collection_slug = "animeganv3"
+skill_scope = "task"

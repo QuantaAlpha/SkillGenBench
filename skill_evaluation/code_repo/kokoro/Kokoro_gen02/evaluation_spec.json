@@ -1,0 +1,29 @@
+{
+  "task_id": "Kokoro_gen02",
+  "evaluation_type": "heuristic",
+  "output_kind": "audio",
+  "task_family": "artifact_generation",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "audio_open",
+    "sample_rate",
+    "duration_range"
+  ],
+  "thresholds": {
+    "sample_rate_min": 16000,
+    "sample_rate_max": 48000,
+    "duration_min": 5.0,
+    "duration_max": 45.0,
+    "loudness_min": -40.0,
+    "loudness_max": -10.0
+  },
+  "required_outputs": [
+    "output.wav"
+  ],
+  "pass_input_dir": false,
+  "notes": "Evaluates speech synthesis at 1.5x speed. Duration range assumes normal synthesis would take 60-90 seconds for typical psychology text, so 1.5x speed should produce 40-60 seconds (using conservative 5-45s range to account for text length variation). Sample rate must be standard (16-48kHz). Loudness check ensures audible non-silent content. The speed modification should be applied during synthesis, resulting in duration approximately 33% shorter than normal speed."
+}

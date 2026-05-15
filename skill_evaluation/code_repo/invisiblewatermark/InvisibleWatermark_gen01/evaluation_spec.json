@@ -1,0 +1,26 @@
+{
+  "task_id": "InvisibleWatermark_gen01",
+  "evaluation_type": "heuristic",
+  "output_kind": "image",
+  "task_family": "extraction",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "image_open",
+    "image_dimensions",
+    "niqe"
+  ],
+  "thresholds": {
+    "jpeg_quality_min": 80,
+    "jpeg_quality_max": 90,
+    "expected_watermark_text": "benchmark_watermark_2024"
+  },
+  "required_outputs": [
+    "watermarked_output.jpg"
+  ],
+  "pass_input_dir": false,
+  "notes": "Evaluation validates: (1) output is a valid JPEG with quality ~85, (2) watermark can be extracted using InvisibleWatermark library, (3) extracted bytes decode to UTF-8 and exactly match 'benchmark_watermark_2024'. The decoded_payload_match metric should verify byte-level equality after UTF-8 decoding. JPEG quality bounds allow for minor variation in compression implementation."
+}

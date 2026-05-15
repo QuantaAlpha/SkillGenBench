@@ -1,0 +1,52 @@
+{
+  "task_id": "roof_beam_count_and_order_validator_007",
+  "type": "validation_tool",
+  "question": "Implement `solve(input_data)` that acts as a **Model-Aware Roof Beam Count Validator** for CLOUDLAB grow tent kits.\n\nINPUT: a dict with keys:\n- 'model': str — the kit model code (e.g., a CBA-series or CBD-series model code).\n- 'observed_inventory': dict — counts the user has on hand for roof beams, with possible keys 'E', 'F', 'G' (ints; missing keys mean 0).\n- 'install_sequence': list[str] — the order the user plans to install roof support beams, using letters like 'E','F','G'.\n\nOUTPUT: a dict with keys:\n- 'expected_inventory': dict — the expected per-model roof beam counts for the model (only keys relevant to that model).\n- 'inventory_ok': bool — whether observed counts match expected counts exactly for all relevant beam letters.\n- 'sequence_ok': bool — whether the planned installation order matches the manual’s required order for that model family.\n- 'issues': list[dict] — each issue has:\n  - 'type': str in {'unknown_model','count_mismatch','missing_beam','extra_beam','sequence_error','d_series_note'}\n  - 'beam': str or null — which beam letter the issue refers to when applicable\n  - 'message': str — concise human-readable warning\n  - 'refs': list[str] — page references from the manual relevant to the rule being enforced\n\nRULES (from the document):\n- Use the per-model frame pole inventory tables to determine the correct counts of roof beams by letter for the given model.\n- Enforce the roof beam installation order for non-D models and for D-series models as specified in the setup procedure.\n- For D-series models, apply the special note about the E roof bar count difference between specific D models.\n- If the model is not recognized, return an 'unknown_model' issue and set both ok flags to false.\n- Treat missing keys in 'observed_inventory' as 0; treat any provided beam letter not relevant to the model as an extra-beam issue.\n\n(Do not require any document constants in the input; all model mappings and rules must be hardcoded inside the solution.)",
+  "expected_output": {
+    "format": "dict",
+    "key_results": {
+      "expected_inventory": "dict",
+      "inventory_ok": "bool",
+      "sequence_ok": "bool",
+      "issues": "list"
+    }
+  },
+  "info_locations": [
+    {
+      "name": "Product Contents—Frame Poles",
+      "location": "Pages 7-9",
+      "description": "Per-model inventories listing roof support beam letters and counts (E/F and for D-series also G), including a D-series note about E count."
+    },
+    {
+      "name": "Tent Setup—Roof Beam Installation",
+      "location": "Pages 14, 18, 22, 26",
+      "description": "Procedural steps specifying required installation order for roof support beams (non-D: E then F; D-series: G, E then F)."
+    }
+  ],
+  "domain_knowledge_needed": [
+    {
+      "knowledge": "Map each model code to its expected roof beam counts (E/F/G) from the inventory tables.",
+      "in_document": true
+    },
+    {
+      "knowledge": "Enforce model-family-specific installation sequence constraints and cite the correct step pages.",
+      "in_document": true
+    },
+    {
+      "knowledge": "Apply the D-series special note about E roof bar count differences between two D models.",
+      "in_document": true
+    }
+  ],
+  "reasoning_steps": [
+    "Identify model family (non-D vs D-series) and look up expected roof beam counts",
+    "Normalize observed inventory (missing keys -> 0) and detect irrelevant provided beam letters",
+    "Compare observed vs expected counts and generate missing/extra/mismatch issues per beam",
+    "Validate planned installation sequence against required order for that model family",
+    "Add D-series note issue when applicable to highlight common confusion about E count"
+  ],
+  "computation_chain_length": 5,
+  "anti_contamination": {
+    "why_not_pretrain": "Correct outputs depend on document-specific per-model roof beam counts and D-series exceptions that are not general knowledge.",
+    "why_skill_helps": "Requires careful rule application across inventory tables and procedural steps, plus robust validation and reporting."
+  }
+}

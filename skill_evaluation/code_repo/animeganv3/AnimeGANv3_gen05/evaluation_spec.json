@@ -1,0 +1,25 @@
+{
+  "task_id": "AnimeGANv3_gen05",
+  "evaluation_type": "reference",
+  "output_kind": "image",
+  "task_family": "artifact_generation",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/AnimeGANv3_gen05/anime_portrait.png",
+  "reference_type": "image",
+  "reference_strategy": "repo_specific_anime_style_reference",
+  "reference_manifest_relpath": "groundtruth/AnimeGANv3_gen05/reference_manifest.json",
+  "metrics": [
+    "image_open",
+    "ssim",
+    "psnr"
+  ],
+  "thresholds": {
+    "mae_max": 28.0,
+    "mask_iou_min": 0.99
+  },
+  "required_outputs": [
+    "anime_portrait.png"
+  ],
+  "pass_input_dir": false,
+  "notes": "Reference image rebuilt from the source photo using a deterministic anime-style stylization tuned for Shinkai- or Hayao-like color palettes."
+}

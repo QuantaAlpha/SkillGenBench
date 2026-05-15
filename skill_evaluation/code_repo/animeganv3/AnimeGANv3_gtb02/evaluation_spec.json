@@ -1,0 +1,26 @@
+{
+  "task_id": "AnimeGANv3_gtb02",
+  "evaluation_type": "groundtruth",
+  "output_kind": "image",
+  "task_family": "artifact_transform",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/AnimeGANv3_02/gt.jpg",
+  "reference_type": "exact",
+  "reference_strategy": "existing_groundtruth",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "image_open",
+    "ssim",
+    "psnr"
+  ],
+  "thresholds": {
+    "ssim": 0.95,
+    "psnr": 30.0,
+    "lpips": 0.1
+  },
+  "required_outputs": [
+    "anime_comic.jpg"
+  ],
+  "pass_input_dir": false,
+  "notes": "AnimeGANv3 comic style transformation task with existing groundtruth reference. Using perceptual metrics (SSIM, PSNR, LPIPS) to validate stylization output quality against known good reference. Thresholds set to allow minor variations while ensuring correct style application."
+}

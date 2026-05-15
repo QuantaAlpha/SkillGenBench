@@ -1,0 +1,30 @@
+{
+  "task_id": "StyleTransfer_gen04",
+  "evaluation_type": "heuristic",
+  "output_kind": "image",
+  "task_family": "artifact_generation",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "image_open",
+    "image_dimensions",
+    "niqe"
+  ],
+  "thresholds": {
+    "min_width": 64,
+    "min_height": 64,
+    "max_width": 4096,
+    "max_height": 4096,
+    "expected_channels": 3,
+    "expected_mode": "RGB",
+    "niqe_max": 100.0
+  },
+  "required_outputs": [
+    "data/output-images/candidate_005_<style_name>.png"
+  ],
+  "pass_input_dir": false,
+  "notes": "Validates that output is a valid PNG image in RGB mode with exactly 3 channels (no alpha), proper 8-bit pixel values (0-255 range), and reasonable dimensions. Filename must match pattern candidate_005_<style_name>.png where style_name is derived from the style image used. NIQE score provides no-reference quality assessment for the stylized output. The wildcard in required_outputs allows for any valid style name suffix."
+}

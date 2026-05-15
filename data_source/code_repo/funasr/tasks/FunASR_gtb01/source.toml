@@ -1,0 +1,6 @@
+[source]
+source = "code_repo"
+repo_name = "FunASR"
+repo_slug = "funasr"
+collection_slug = "funasr"
+skill_scope = "task"

@@ -1,0 +1,29 @@
+{
+  "schema": "transparent_background_plan_v1",
+  "source_file": "TransparentBackground_gen01_input.json",
+  "image_name": "photo_001.jpg",
+  "original_width": 1920,
+  "original_height": 1080,
+  "aspect_ratio": 1.7778,
+  "target_resolution": 1024,
+  "resized_width": 1024,
+  "resized_height": 576,
+  "model_type": "fast",
+  "model_backbone": "res2net50_v1b_26w_4s",
+  "inference_backend": "onnx",
+  "input_normalize_mean": [
+    0.485,
+    0.456,
+    0.406
+  ],
+  "input_normalize_std": [
+    0.229,
+    0.224,
+    0.225
+  ],
+  "output_type": "rgba",
+  "output_channels": 4,
+  "output_filename": "photo_001_rgba.png",
+  "alpha_refine": "guided_filter",
+  "jit_enabled": false
+}

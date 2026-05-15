@@ -1,0 +1,232 @@
+{
+  "task_id": "yoruba_milestone_timeline_builder_007",
+  "test_id": "tc_007",
+  "setup_code": "import re\nfrom collections import defaultdict",
+  "function_name": "solve",
+  "solution_code": "def solve(input_data):\n    import re\n    from collections import defaultdict\n\n    sentences = input_data.get('sentences', [])\n    include_unknown = bool(input_data.get('include_unknown', True))\n\n    # ---------------- Document-specific canonical milestones ----------------\n    ORDER = [\n        'sokoto_invasion',\n        'ilorin_fall',\n        'oyo_ile_destroyed',\n        'retreat_to_present_oyo',\n        'yoruba_defense_ibadan_ijebu',\n        'civil_war',\n        'lagos_intervention',\n        'protectorate_1893'\n    ]\n\n    EXPLICIT_YEAR = {'protectorate_1893': 1893}\n\n    def norm(s):\n        s = s.lower()\n        s = (s.replace('ọ', 'o').replace('ọ́', 'o').replace('ò', 'o').replace('ó', 'o')\n               .replace('ì', 'i').replace('í', 'i').replace('ẹ̀', 'e').replace('ẹ', 'e')\n               .replace('à', 'a').replace('á', 'a').replace('’', \"'\")\n               .replace('“', '\"').replace('”', '\"'))\n        s = re.sub(r'\\s+', ' ', s).strip()\n        return s\n\n    PATTERNS = {\n        'sokoto_invasion': [\n            r'\\bsokoto\\b.*\\bcaliphate\\b.*\\b(invade|advance)',\n            r'\\buthman\\b.*\\bdan\\b.*\\bfodio\\b',\n            r'\\bjihad\\b.*\\buthman\\b'\n        ],\n        'ilorin_fall': [\n            r'\\bilorin\\b',\n            r'yoruba military capital.*\\bilorin\\b'\n        ],\n        'oyo_ile_destroyed': [\n            r'\\boyo\\b[- ]?\\bile\\b.*\\b(destroy|sack|abandon)',\n            r'\\b(destroy|sack)\\b.*\\boyo\\b[- ]?\\bile\\b',\n            r'royal seat.*\\boyo\\b'\n        ],\n        'retreat_to_present_oyo': [\n            r'\\bretreat\\b.*\\bpresent city of oyo\\b',\n            r'\\bpresent city of oyo\\b',\n            r\"\\bago d'?oyo\\b\",\n            r'\\boyo atiba\\b'\n        ],\n        'yoruba_defense_ibadan_ijebu': [\n            r'checked by the yoruba',\n            r'rallied in defense',\n            r'\\bibadan\\b.*\\bijebu\\b',\n            r'\\bijebu\\b.*\\bibadan\\b'\n        ],\n        'civil_war': [\n            r'\\bcivil war\\b',\n            r'\\binternecine\\b.*\\bconflict\\b'\n        ],\n        'lagos_intervention': [\n            r'\\bbritish colony of lagos\\b',\n            r'\\blagos\\b.*\\bend\\b.*\\bcivil war\\b',\n            r'harsh methods.*\\bend\\b.*\\bcivil war\\b'\n        ],\n        'protectorate_1893': [\n            r'\\b1893\\b',\n            r'subsumed into the british protectorate',\n            r'\\bbritish protectorate\\b'\n        ]\n    }\n\n    detected = set()\n    for s in sentences:\n        ns = norm(s)\n        for mid, pats in PATTERNS.items():\n            for p in pats:\n                if re.search(p, ns):\n                    detected.add(mid)\n                    break\n\n    # include_unknown=False => must be anchored by explicit-year milestone\n    if not include_unknown:\n        if 'protectorate_1893' not in detected:\n            timeline = []\n        else:\n            anchor_idx = ORDER.index('protectorate_1893')\n            timeline = [mid for mid in ORDER if mid in detected and ORDER.index(mid) <= anchor_idx]\n    else:\n        timeline = [mid for mid in ORDER if mid in detected]\n\n    year_by_id = {}\n    for mid in timeline:\n        if mid in EXPLICIT_YEAR:\n            year_by_id[mid] = EXPLICIT_YEAR[mid]\n\n    missing = [mid for mid in ORDER if mid not in detected]\n\n    pos = {mid: i for i, mid in enumerate(timeline)}\n    constraints_ok = True\n\n    # retreat after destruction\n    if 'retreat_to_present_oyo' in pos and 'oyo_ile_destroyed' in pos:\n        constraints_ok = constraints_ok and (pos['retreat_to_present_oyo'] > pos['oyo_ile_destroyed'])\n\n    # protectorate after civil war and lagos intervention\n    if 'protectorate_1893' in pos:\n        if 'civil_war' in pos:\n            constraints_ok = constraints_ok and (pos['protectorate_1893'] > pos['civil_war'])\n        if 'lagos_intervention' in pos:\n            constraints_ok = constraints_ok and (pos['protectorate_1893'] > pos['lagos_intervention'])\n\n    return {\n        'timeline': timeline,\n        'year_by_id': year_by_id,\n        'missing': missing,\n        'constraints_ok': bool(constraints_ok)\n    }\n",
+  "test_cases": [
+    {
+      "input": {
+        "include_unknown": true,
+        "sentences": [
+          "In 1893, greater Yorubaland was subsumed into the British Protectorate, colonial Nigeria.",
+          "Shortly afterwards, its armies overran the Yoruba military capital of Ilorin.",
+          "Following this, Ọyọ-Ile was abandoned, and the Ọyọ retreated south to the present city of Oyo (Oyo Atiba).",
+          "Further attempts by the Sokoto Caliphate to expand southwards were checked by the Yoruba under Ibadan and the Ijebu city-states.",
+          "The Fulani Sokoto Caliphate invaded and began to advance southwards into Oyo lands.",
+          "Its armies then sacked and destroyed Oyo-Ile, the royal seat of the Oyo Empire.",
+          "The other Yoruba city-states became embroiled in conflicts that metamorphosed into a full scale civil war.",
+          "These events weakened the country as the British Colony of Lagos pursued harsh methods to bring an end to the civil war."
+        ]
+      },
+      "expected_output": {
+        "timeline": [
+          "sokoto_invasion",
+          "ilorin_fall",
+          "oyo_ile_destroyed",
+          "retreat_to_present_oyo",
+          "yoruba_defense_ibadan_ijebu",
+          "civil_war",
+          "lagos_intervention",
+          "protectorate_1893"
+        ],
+        "year_by_id": {
+          "protectorate_1893": 1893
+        },
+        "missing": [],
+        "constraints_ok": true
+      }
+    },
+    {
+      "input": {
+        "include_unknown": true,
+        "sentences": [
+          "The Oyo kingdom subjugated the kingdom of Dahomey.",
+          "Its armies then sacked and destroyed Ọyọ-Ile, the royal seat of the Ọyọ Empire.",
+          "Shortly afterwards, its armies overran the Yoruba military capital of Ilorin.",
+          "The Fulani Sokoto Caliphate invaded and began to advance southwards into Oyo lands.",
+          "Following this, Oyo-Ile was abandoned, and the Oyo retreated south to the present city of Oyo (Ago d'oyo)."
+        ]
+      },
+      "expected_output": {
+        "timeline": [
+          "sokoto_invasion",
+          "ilorin_fall",
+          "oyo_ile_destroyed",
+          "retreat_to_present_oyo"
+        ],
+        "year_by_id": {},
+        "missing": [
+          "yoruba_defense_ibadan_ijebu",
+          "civil_war",
+          "lagos_intervention",
+          "protectorate_1893"
+        ],
+        "constraints_ok": true
+      }
+    },
+    {
+      "input": {
+        "include_unknown": false,
+        "sentences": [
+          "Further attempts by the Sokoto Caliphate to expand southwards were checked by the Yoruba who had rallied in defense under the military leadership of the ascendant Ibadan clan, and of the Ijebu city-states.",
+          "The other Yoruba city-states became embroiled in a series of internecine conflicts that soon metamorphosed into a full scale civil war.",
+          "These events weakened the Yoruba country considerably as the British Colony of Lagos pursued harsh methods to bring an end to the civil war in the country.",
+          "In 1893, greater Yorubaland was subsumed into the British Protectorate, colonial Nigeria."
+        ]
+      },
+      "expected_output": {
+        "timeline": [
+          "yoruba_defense_ibadan_ijebu",
+          "civil_war",
+          "lagos_intervention",
+          "protectorate_1893"
+        ],
+        "year_by_id": {
+          "protectorate_1893": 1893
+        },
+        "missing": [
+          "sokoto_invasion",
+          "ilorin_fall",
+          "oyo_ile_destroyed",
+          "retreat_to_present_oyo"
+        ],
+        "constraints_ok": true
+      }
+    },
+    {
+      "input": {
+        "include_unknown": false,
+        "sentences": [
+          "The other Yoruba city-states broke free and became embroiled in conflicts that soon metamorphosed into a full scale civil war.",
+          "Further attempts by the Sokoto Caliphate to expand southwards were checked by the Yoruba under Ibadan and Ijebu."
+        ]
+      },
+      "expected_output": {
+        "timeline": [],
+        "year_by_id": {},
+        "missing": [
+          "sokoto_invasion",
+          "ilorin_fall",
+          "oyo_ile_destroyed",
+          "retreat_to_present_oyo",
+          "lagos_intervention",
+          "protectorate_1893"
+        ],
+        "constraints_ok": true
+      }
+    },
+    {
+      "input": {
+        "include_unknown": true,
+        "sentences": [
+          "Following this, Ọyọ-Ile was abandoned, and the Ọyọ retreated south to the present city of Oyo (formerly known as Oyo Atiba).",
+          "Its armies then sacked and destroyed Ọyọ-Ile, the royal seat of the Ọyọ Empire."
+        ]
+      },
+      "expected_output": {
+        "timeline": [
+          "oyo_ile_destroyed",
+          "retreat_to_present_oyo"
+        ],
+        "year_by_id": {},
+        "missing": [
+          "sokoto_invasion",
+          "ilorin_fall",
+          "yoruba_defense_ibadan_ijebu",
+          "civil_war",
+          "lagos_intervention",
+          "protectorate_1893"
+        ],
+        "constraints_ok": true
+      }
+    },
+    {
+      "input": {
+        "include_unknown": true,
+        "sentences": [
+          "These events weakened the Yoruba country considerably as the British Colony of Lagos pursued harsh methods to bring an end to the civil war in the country.",
+          "In 1893, greater Yorubaland was subsumed into the British Protectorate, colonial Nigeria.",
+          "The other Yoruba city-states became embroiled in a series of internecine conflicts that soon metamorphosed into a full scale civil war."
+        ]
+      },
+      "expected_output": {
+        "timeline": [
+          "civil_war",
+          "lagos_intervention",
+          "protectorate_1893"
+        ],
+        "year_by_id": {
+          "protectorate_1893": 1893
+        },
+        "missing": [
+          "sokoto_invasion",
+          "ilorin_fall",
+          "oyo_ile_destroyed",
+          "retreat_to_present_oyo",
+          "yoruba_defense_ibadan_ijebu"
+        ],
+        "constraints_ok": true
+      }
+    },
+    {
+      "input": {
+        "include_unknown": true,
+        "sentences": [
+          "In 1893, greater Yorubaland was subsumed into the British Protectorate, colonial Nigeria.",
+          "The British Colony of Lagos pursued harsh methods to bring an end to the civil war in the country.",
+          "The British Colony of Lagos pursued harsh methods to bring an end to the civil war in the country.",
+          "The other Yoruba city-states became embroiled in a series of internecine conflicts that soon metamorphosed into a full scale civil war."
+        ]
+      },
+      "expected_output": {
+        "timeline": [
+          "civil_war",
+          "lagos_intervention",
+          "protectorate_1893"
+        ],
+        "year_by_id": {
+          "protectorate_1893": 1893
+        },
+        "missing": [
+          "sokoto_invasion",
+          "ilorin_fall",
+          "oyo_ile_destroyed",
+          "retreat_to_present_oyo",
+          "yoruba_defense_ibadan_ijebu"
+        ],
+        "constraints_ok": true
+      }
+    },
+    {
+      "input": {
+        "include_unknown": true,
+        "sentences": [
+          "Following a Jihad led by Uthman Dan Fodio, the Fulani Sokoto Caliphate invaded and began to advance southwards into Oyo lands.",
+          "Shortly afterwards, its armies overran the Yoruba military capital of Ilorin.",
+          "Its armies then sacked and destroyed Oyo-Ile, the royal seat of the Oyo Empire.",
+          "Following this, Oyo-Ile was abandoned, and the Oyo retreated south to the present city of Oyo (Ago d'oyo).",
+          "The Oyo kingdom subjugated the kingdom of Dahomey.",
+          "Archaeological evidence points to settlements in Ile-Ife dating back as early as the 10th to 6th century BCE."
+        ]
+      },
+      "expected_output": {
+        "timeline": [
+          "sokoto_invasion",
+          "ilorin_fall",
+          "oyo_ile_destroyed",
+          "retreat_to_present_oyo"
+        ],
+        "year_by_id": {},
+        "missing": [
+          "yoruba_defense_ibadan_ijebu",
+          "civil_war",
+          "lagos_intervention",
+          "protectorate_1893"
+        ],
+        "constraints_ok": true
+      }
+    }
+  ],
+  "timeout_seconds": 120
+}

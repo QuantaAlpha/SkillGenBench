@@ -1,0 +1,42 @@
+[task]
+task_id = "PyPDF2_gen01"
+source = "code_repo"
+repo_name = "PyPDF2"
+repo_slug = "pypdf2"
+collection_slug = "pypdf2"
+status = "enabled"
+status_reason = ""
+
+[runtime]
+docker_image = "light"
+needs_reference_repo = false
+reference_repo_name = ""
+
+[submission]
+kind = "script"
+target_file = ""
+
+[expected]
+output_file = "range.pdf"
+
+[context]
+input_dir = "context/input"
+docs_dir = "context/docs"
+groundtruth_dir = "context/groundtruth"
+
+[validation]
+tests_dir = "tests"
+runner = "tests/test.sh"
+expects_ctrf = true
+expects_reward = true
+
+[evaluation]
+type = "groundtruth"
+output_kind = "pdf"
+reference_mode = "single_file"
+reference_relpath = "groundtruth/PyPDF2_gen01/range.pdf"
+
+[skill]
+scope = "task"
+default_method = "origin_good_skill"
+skill_supported = true

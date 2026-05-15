@@ -1,0 +1,67 @@
+{
+  "task_id": "shark_warranty_safety_gate_001",
+  "type": "function_based_compliance_classifier",
+  "question": "Implement a function `solve(input_data)` that acts as a **Warranty & Safety Gate** for a cordless Shark vacuum job.\n\nINPUT: a dict with keys:\n- `model_code`: string — the vacuum model identifier (e.g., a specific IZ model).\n- `region`: string — where the product is purchased/used/operated.\n- `job_sites`: array of dicts, each with:\n  - `conditions`: array of strings — hazard tags describing the site (e.g., wet/damp, poorly lit, outdoor, enclosed fumes).\n  - `debris_profile`: array of strings — debris tags describing what the user plans to pick up (e.g., liquids, sharp objects, large objects, large quantities of dust, smoking/burning, flammable/combustible, toxic).\n  - `requested_actions`: array of strings — intended actions (e.g., use non-brand filters/accessories, use as power-tool dust collection, modify/repair, wash non-washable parts, cut brushroll material other than hair/fibers/string).\n- `equipment`: dict with keys:\n  - `charger_model`: string\n  - `battery_pack`: string\n  - `filters_brand`: string\n  - `accessories_brand`: string\n  - `repair_plan`: string — who will repair if needed.\n- `environment`: dict with keys:\n  - `operate_temp_c`: number\n  - `store_temp_c`: number\n  - `charge_temp_c`: number\n- `maintenance_history`: dict with keys:\n  - `premotor_last_clean_days`: integer\n  - `hepa_last_clean_days`: integer\n\nOUTPUT: a dict with keys (max 2 nesting levels):\n- `warranty_status`: string enum in {`eligible_if_follow_plan`, `at_risk`, `not_eligible`}.\n- `issues`: array of short string codes (each <= 30 chars) describing blocking or risk issues.\n- `allowed_chargers`: array of strings — the only charger model identifiers allowed by the document.\n- `required_battery_pack`: string — the only battery pack allowed for the given `model_code`.\n- `temp_flags`: dict with boolean keys `op_ok`, `store_ok`, `charge_ok`.\n\nRULES (from the reference document; do not invent new ones):\n- Warranty eligibility is limited by region, commercial/tampering, misuse categories (prohibited pickups/areas), unauthorized parts/chargers/batteries, and unauthorized repair.\n- Safety rules prohibit using the vacuum in certain areas and prohibit picking up certain materials; using it as a power-tool dust collection attachment is prohibited.\n- Only specific charger model identifiers are allowed.\n- Battery pack compatibility is model-specific.\n- Temperature constraints exist for operating/storage/charging; violating them is an issue.\n- Maintenance requirements include minimum cleaning frequencies for pre-motor and post-motor filters; being overdue is a warranty-risk issue (not necessarily an immediate void).\n\nClassification logic requirement:\n- If any rule that explicitly voids coverage or disallows use is triggered, set `warranty_status` to `not_eligible`.\n- Else if only maintenance-overdue and/or temperature-out-of-range issues are present (with no explicit void), set `warranty_status` to `at_risk`.\n- Else set `warranty_status` to `eligible_if_follow_plan`.\n\nNote: The question intentionally does not list the document’s exact constants (charger IDs, temperature limits, model→battery mapping, maintenance intervals, fee amounts, etc.). Those must be hardcoded inside `solve()` based on the document.",
+  "expected_output": {
+    "format": "dict",
+    "key_results": {
+      "warranty_status": "eligible_if_follow_plan|at_risk|not_eligible",
+      "issues": "array[string]",
+      "allowed_chargers": "array[string]",
+      "required_battery_pack": "string",
+      "temp_flags": "dict(op_ok,store_ok,charge_ok)"
+    }
+  },
+  "info_locations": [
+    {
+      "name": "Important Safety Instructions",
+      "location": "Safety section: prohibited pickups/areas, parts/repair limits, charger/battery rules, temperature limits",
+      "description": "Contains disallowed materials/areas, approved chargers, battery compatibility, and temperature constraints."
+    },
+    {
+      "name": "Maintaining Your Vacuum",
+      "location": "Maintenance section: filter cleaning schedule and dust cup cleaning/drying notes",
+      "description": "Defines minimum cleaning frequencies for pre-motor and post-motor filters."
+    },
+    {
+      "name": "Five (5) Year Limited Warranty / Two (2) Year VIP Limited Warranty",
+      "location": "Warranty section: exclusions and region limitation",
+      "description": "Defines voiding exclusions (tampering/commercial, misuse, unauthorized repair, outside North America) and maintenance-related misuse."
+    }
+  ],
+  "domain_knowledge_needed": [
+    {
+      "knowledge": "Exact allowed charger model identifiers",
+      "in_document": true
+    },
+    {
+      "knowledge": "Exact model-to-battery-pack compatibility mapping",
+      "in_document": true
+    },
+    {
+      "knowledge": "Exact temperature constraints for storage/charging/operation",
+      "in_document": true
+    },
+    {
+      "knowledge": "Exact maintenance minimum frequencies for pre-motor and HEPA filters",
+      "in_document": true
+    },
+    {
+      "knowledge": "Warranty exclusions: region, tampering/commercial, misuse, unauthorized repair, unauthorized parts",
+      "in_document": true
+    }
+  ],
+  "reasoning_steps": [
+    "Validate region against warranty region limitation",
+    "Scan job_sites for prohibited areas and prohibited pickup categories",
+    "Validate equipment brands and charger/battery identifiers against allowed lists/mapping",
+    "Validate temperature plan against document constraints",
+    "Check maintenance history against required minimum cleaning frequencies",
+    "Aggregate issues and classify warranty_status by severity precedence"
+  ],
+  "computation_chain_length": 6,
+  "anti_contamination": {
+    "why_not_pretrain": "Correct outputs require exact charger IDs, model→battery mapping, and temperature/maintenance thresholds that are document-specific.",
+    "why_skill_helps": "Helps implement rule precedence and multi-signal classification with consistent issue coding."
+  }
+}

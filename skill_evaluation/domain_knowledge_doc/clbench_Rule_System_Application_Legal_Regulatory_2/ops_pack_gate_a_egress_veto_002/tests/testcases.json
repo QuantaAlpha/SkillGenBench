@@ -1,0 +1,434 @@
+{
+  "task_id": "ops_pack_gate_a_egress_veto_002",
+  "test_id": "tc_002",
+  "setup_code": "import math",
+  "function_name": "solve",
+  "solution_code": "def solve(input_data):\n    # Document-specific constants (hardcoded)\n    ALLOWED_STATUS = {\"Scheduled\", \"In-Transit\", \"On-Site\", \"Delivered\"}\n    STATUS_MAP = {\n        \"Arrived\": \"On-Site\",\n        \"At Dock\": \"On-Site\",\n        \"On Site\": \"On-Site\",\n        \"In Transit\": \"In-Transit\",\n        \"Pending\": \"Scheduled\",\n    }\n    WINDOW_MIN = 15\n    CRITICAL_LATE_MIN = 20  # late-only threshold\n    GUARD_RATIO = 150\n\n    # Block reason priority (highest first) when no veto\n    BLOCK_PRIORITY = [\n        \"CRITICAL_DELAY\",\n        \"SECURITY_SHORTFALL\",\n        \"CREW_NONCOMPLIANT\",\n        \"DOCK_CONFLICT\",\n        \"OUT_OF_WINDOW\",\n        \"BAD_STATUS\",\n    ]\n\n    def to_min(hhmm: str) -> int:\n        h, m = hhmm.split(\":\")\n        return int(h) * 60 + int(m)\n\n    def to_hhmm(minutes: int) -> str:\n        return f\"{minutes // 60:02d}:{minutes % 60:02d}\"\n\n    def norm_status(s):\n        if s is None:\n            return None\n        s2 = str(s).strip()\n        s2 = STATUS_MAP.get(s2, s2)\n        return s2 if s2 in ALLOWED_STATUS else None\n\n    tr = input_data.get(\"time_range\") or {}\n    start = to_min(tr.get(\"start\", \"00:00\"))\n    end = to_min(tr.get(\"end\", \"23:59\"))\n\n    # Filter moves in range (inclusive)\n    moves = []\n    for mv in input_data.get(\"scheduled_moves\", []) or []:\n        slot = mv.get(\"slot\")\n        if not slot:\n            continue\n        t = to_min(slot)\n        if start <= t <= end:\n            moves.append({\n                \"t\": t,\n                \"slot\": slot,\n                \"vendor\": mv.get(\"vendor\", \"\"),\n                \"action\": mv.get(\"action\", \"\"),\n                \"location\": mv.get(\"location\", \"\"),\n                \"status_norm\": norm_status(mv.get(\"planned_status\")),\n                \"notes\": (mv.get(\"notes\") or \"\"),\n            })\n\n    # ETA map (latest update wins)\n    eta_map = {}\n    for u in input_data.get(\"eta_updates\", []) or []:\n        v = u.get(\"vendor\")\n        e = u.get(\"eta\")\n        if v and e:\n            eta_map[v] = to_min(e)\n\n    # Security requirement\n    sec = input_data.get(\"security_plan\") or {}\n    projected = int(sec.get(\"projected_attendance\") or 0)\n    confirmed = int(sec.get(\"guards_confirmed\") or 0)\n    required_guards = int(math.ceil(projected / GUARD_RATIO)) if projected > 0 else 0\n    guard_gap = max(0, required_guards - confirmed)\n\n    # Permit lookup\n    permit_by_name = {}\n    for p in input_data.get(\"permits\", []) or []:\n        name = p.get(\"permit_name\") or \"\"\n        permit_by_name[name] = p\n\n    def is_arch(mv):\n        a = (mv.get(\"action\") or \"\").lower()\n        n = (mv.get(\"notes\") or \"\").lower()\n        v = (mv.get(\"vendor\") or \"\").lower()\n        return (\"arch\" in a) or (\"arch\" in n) or (\"brand z\" in v) or (\"aurora\" in v)\n\n    def hits_egress(mv):\n        loc = (mv.get(\"location\") or \"\").lower()\n        n = (mv.get(\"notes\") or \"\").lower()\n        # Document incident centers on East Stairwell as marked egress\n        return (\"east stairwell\" in loc) or (\"east stairwell\" in n)\n\n    # VETO checks\n    for mv in moves:\n        if is_arch(mv) and hits_egress(mv):\n            return {\n                \"decision\": \"VETO\",\n                \"reason\": \"EGRESS_OBSTRUCTION\",\n                \"reslot_time\": None,\n                \"required_guards\": required_guards,\n                \"guard_gap\": guard_gap,\n            }\n\n    for mv in moves:\n        if is_arch(mv):\n            p = permit_by_name.get(\"Structural sign-off letter\")\n            status = (p.get(\"status\") if p else \"\")\n            doc = (p.get(\"supporting_doc\") if p else None)\n            ok_status = str(status).strip().upper() in {\"RECEIVED\", \"APPROVED\"}\n            if (not doc) or (not ok_status):\n                return {\n                    \"decision\": \"VETO\",\n                    \"reason\": \"MISSING_STRUCT_SIGNOFF\",\n                    \"reslot_time\": None,\n                    \"required_guards\": required_guards,\n                    \"guard_gap\": guard_gap,\n                }\n\n    # BLOCK checks\n    block_reasons = set()\n    reslot_time = None\n\n    # Bad status\n    if any(mv[\"status_norm\"] is None for mv in moves):\n        block_reasons.add(\"BAD_STATUS\")\n\n    # ETA window + critical late\n    for mv in moves:\n        v = mv[\"vendor\"]\n        if v in eta_map:\n            slip = eta_map[v] - mv[\"t\"]\n            if abs(slip) > WINDOW_MIN:\n                block_reasons.add(\"OUT_OF_WINDOW\")\n            if slip > CRITICAL_LATE_MIN:\n                block_reasons.add(\"CRITICAL_DELAY\")\n\n    # Dock conflict: same location and same scheduled minute (policy overlap definition for this tool)\n    by_key = {}\n    for mv in moves:\n        by_key.setdefault((mv[\"location\"], mv[\"t\"]), []).append(mv)\n\n    for (loc, t), lst in by_key.items():\n        if len(lst) >= 2:\n            has_out = any(x.get(\"action\") == \"Load-Out\" for x in lst)\n            has_in = any(x.get(\"action\") == \"Load-In\" for x in lst)\n            if has_out and has_in:\n                block_reasons.add(\"DOCK_CONFLICT\")\n                # Procedure: push losing Load-In by one window increment\n                reslot_time = to_hhmm(t + WINDOW_MIN)\n                break\n\n    # Crew PPE/training gating for dock/heavy tasks\n    for c in input_data.get(\"crew_roster\", []) or []:\n        role = (c.get(\"role\") or \"\")\n        task = (c.get(\"assigned_task\") or \"\")\n        needs = (\"Dock\" in role) or (\"Rigger\" in role) or (\"Load\" in task) or (\"Dock\" in task) or (\"Rig\" in task)\n        if needs:\n            if c.get(\"ppe_verified\") is not True or c.get(\"training_verified\") is not True:\n                block_reasons.add(\"CREW_NONCOMPLIANT\")\n                break\n\n    # Security shortfall\n    if guard_gap > 0:\n        block_reasons.add(\"SECURITY_SHORTFALL\")\n\n    if block_reasons:\n        chosen = None\n        for r in BLOCK_PRIORITY:\n            if r in block_reasons:\n                chosen = r\n                break\n        return {\n            \"decision\": \"BLOCK\",\n            \"reason\": chosen or sorted(block_reasons)[0],\n            \"reslot_time\": reslot_time if (chosen == \"DOCK_CONFLICT\") else None,\n            \"required_guards\": required_guards,\n            \"guard_gap\": guard_gap,\n        }\n\n    return {\n        \"decision\": \"ALLOW\",\n        \"reason\": \"OK\",\n        \"reslot_time\": None,\n        \"required_guards\": required_guards,\n        \"guard_gap\": guard_gap,\n    }\n",
+  "test_cases": [
+    {
+      "input": {
+        "time_range": {
+          "start": "08:00",
+          "end": "10:00"
+        },
+        "scheduled_moves": [
+          {
+            "slot": "08:10",
+            "vendor": "Brand Z Fabrication",
+            "action": "Inflate Arch & Anchor",
+            "location": "East Stairwell",
+            "planned_status": "Scheduled",
+            "notes": "arch over East Stairwell for photos"
+          }
+        ],
+        "eta_updates": [
+          {
+            "vendor": "Brand Z Fabrication",
+            "eta": "08:15",
+            "source": "SMS"
+          }
+        ],
+        "crew_roster": [],
+        "permits": [
+          {
+            "permit_name": "Structural sign-off letter",
+            "status": "MISSING",
+            "expires_at": null,
+            "supporting_doc": null
+          }
+        ],
+        "security_plan": {
+          "projected_attendance": 650,
+          "guards_confirmed": 6,
+          "zones": null
+        },
+        "requests": []
+      },
+      "expected_output": {
+        "decision": "VETO",
+        "reason": "EGRESS_OBSTRUCTION",
+        "reslot_time": null,
+        "required_guards": 5,
+        "guard_gap": 0
+      }
+    },
+    {
+      "input": {
+        "time_range": {
+          "start": "08:00",
+          "end": "10:00"
+        },
+        "scheduled_moves": [
+          {
+            "slot": "08:10",
+            "vendor": "Aurora Press",
+            "action": "Arch Install",
+            "location": "Gate A",
+            "planned_status": "Scheduled",
+            "notes": "no egress mention"
+          }
+        ],
+        "eta_updates": [
+          {
+            "vendor": "Aurora Press",
+            "eta": "08:05",
+            "source": "email"
+          }
+        ],
+        "crew_roster": [],
+        "permits": [
+          {
+            "permit_name": "Structural sign-off letter",
+            "status": "Pending",
+            "expires_at": null,
+            "supporting_doc": null
+          }
+        ],
+        "security_plan": {
+          "projected_attendance": 300,
+          "guards_confirmed": 2,
+          "zones": null
+        },
+        "requests": []
+      },
+      "expected_output": {
+        "decision": "VETO",
+        "reason": "MISSING_STRUCT_SIGNOFF",
+        "reslot_time": null,
+        "required_guards": 2,
+        "guard_gap": 0
+      }
+    },
+    {
+      "input": {
+        "time_range": {
+          "start": "08:00",
+          "end": "10:00"
+        },
+        "scheduled_moves": [
+          {
+            "slot": "08:45",
+            "vendor": "AV Supplier",
+            "action": "Load-In",
+            "location": "Loading Dock",
+            "planned_status": "Arrived",
+            "notes": null
+          }
+        ],
+        "eta_updates": [
+          {
+            "vendor": "AV Supplier",
+            "eta": "09:20",
+            "source": "incident tracker"
+          }
+        ],
+        "crew_roster": [],
+        "permits": [],
+        "security_plan": {
+          "projected_attendance": 100,
+          "guards_confirmed": 1,
+          "zones": null
+        },
+        "requests": []
+      },
+      "expected_output": {
+        "decision": "BLOCK",
+        "reason": "CRITICAL_DELAY",
+        "reslot_time": null,
+        "required_guards": 1,
+        "guard_gap": 0
+      }
+    },
+    {
+      "input": {
+        "time_range": {
+          "start": "09:30",
+          "end": "10:30"
+        },
+        "scheduled_moves": [
+          {
+            "slot": "10:00",
+            "vendor": "Storix Books",
+            "action": "Load-Out",
+            "location": "Dock",
+            "planned_status": "Scheduled",
+            "notes": null
+          },
+          {
+            "slot": "10:00",
+            "vendor": "LuxLight",
+            "action": "Load-In",
+            "location": "Dock",
+            "planned_status": "Scheduled",
+            "notes": null
+          }
+        ],
+        "eta_updates": [],
+        "crew_roster": [],
+        "permits": [],
+        "security_plan": {
+          "projected_attendance": 150,
+          "guards_confirmed": 1,
+          "zones": null
+        },
+        "requests": []
+      },
+      "expected_output": {
+        "decision": "BLOCK",
+        "reason": "DOCK_CONFLICT",
+        "reslot_time": "10:15",
+        "required_guards": 1,
+        "guard_gap": 0
+      }
+    },
+    {
+      "input": {
+        "time_range": {
+          "start": "09:00",
+          "end": "11:00"
+        },
+        "scheduled_moves": [
+          {
+            "slot": "10:30",
+            "vendor": "SonicWorks",
+            "action": "Load-In",
+            "location": "Main Hall Dock",
+            "planned_status": "Scheduled",
+            "notes": null
+          }
+        ],
+        "eta_updates": [
+          {
+            "vendor": "SonicWorks",
+            "eta": "10:55",
+            "source": "dock runner"
+          }
+        ],
+        "crew_roster": [],
+        "permits": [],
+        "security_plan": {
+          "projected_attendance": 200,
+          "guards_confirmed": 2,
+          "zones": null
+        },
+        "requests": []
+      },
+      "expected_output": {
+        "decision": "BLOCK",
+        "reason": "CRITICAL_DELAY",
+        "reslot_time": null,
+        "required_guards": 2,
+        "guard_gap": 0
+      }
+    },
+    {
+      "input": {
+        "time_range": {
+          "start": "07:00",
+          "end": "09:00"
+        },
+        "scheduled_moves": [
+          {
+            "slot": "08:30",
+            "vendor": "PaperTrail",
+            "action": "Load-In",
+            "location": "Dock",
+            "planned_status": "Scheduled",
+            "notes": null
+          }
+        ],
+        "eta_updates": [
+          {
+            "vendor": "PaperTrail",
+            "eta": "08:40",
+            "source": "email"
+          }
+        ],
+        "crew_roster": [
+          {
+            "name_or_id": "Diaz, R.",
+            "role": "Dock Runner",
+            "assigned_task": "Load-In PaperTrail",
+            "ppe_verified": false,
+            "training_verified": true
+          }
+        ],
+        "permits": [],
+        "security_plan": {
+          "projected_attendance": 120,
+          "guards_confirmed": 1,
+          "zones": null
+        },
+        "requests": []
+      },
+      "expected_output": {
+        "decision": "BLOCK",
+        "reason": "CREW_NONCOMPLIANT",
+        "reslot_time": null,
+        "required_guards": 1,
+        "guard_gap": 0
+      }
+    },
+    {
+      "input": {
+        "time_range": {
+          "start": "08:00",
+          "end": "10:00"
+        },
+        "scheduled_moves": [
+          {
+            "slot": "09:00",
+            "vendor": "GreenLeaf",
+            "action": "Load-In",
+            "location": "Dock",
+            "planned_status": "Scheduled",
+            "notes": null
+          }
+        ],
+        "eta_updates": [
+          {
+            "vendor": "GreenLeaf",
+            "eta": "09:05",
+            "source": "email"
+          }
+        ],
+        "crew_roster": [],
+        "permits": [],
+        "security_plan": {
+          "projected_attendance": 4800,
+          "guards_confirmed": 26,
+          "zones": null
+        },
+        "requests": []
+      },
+      "expected_output": {
+        "decision": "BLOCK",
+        "reason": "SECURITY_SHORTFALL",
+        "reslot_time": null,
+        "required_guards": 32,
+        "guard_gap": 6
+      }
+    },
+    {
+      "input": {
+        "time_range": {
+          "start": "08:00",
+          "end": "09:00"
+        },
+        "scheduled_moves": [
+          {
+            "slot": "08:15",
+            "vendor": "Campus Books",
+            "action": "Load-In",
+            "location": "Main Hall Dock A",
+            "planned_status": "Scheduled",
+            "notes": null
+          }
+        ],
+        "eta_updates": [
+          {
+            "vendor": "Campus Books",
+            "eta": "08:00",
+            "source": "dispatch"
+          }
+        ],
+        "crew_roster": [],
+        "permits": [],
+        "security_plan": {
+          "projected_attendance": 149,
+          "guards_confirmed": 1,
+          "zones": null
+        },
+        "requests": []
+      },
+      "expected_output": {
+        "decision": "ALLOW",
+        "reason": "OK",
+        "reslot_time": null,
+        "required_guards": 1,
+        "guard_gap": 0
+      }
+    },
+    {
+      "input": {
+        "time_range": {
+          "start": "08:00",
+          "end": "09:30"
+        },
+        "scheduled_moves": [
+          {
+            "slot": "08:45",
+            "vendor": "AV Supplier",
+            "action": "Load-In",
+            "location": "Loading Dock",
+            "planned_status": "Pending",
+            "notes": null
+          }
+        ],
+        "eta_updates": [
+          {
+            "vendor": "AV Supplier",
+            "eta": "08:50",
+            "source": "call"
+          }
+        ],
+        "crew_roster": [],
+        "permits": [],
+        "security_plan": {
+          "projected_attendance": 150,
+          "guards_confirmed": 1,
+          "zones": null
+        },
+        "requests": []
+      },
+      "expected_output": {
+        "decision": "ALLOW",
+        "reason": "OK",
+        "reslot_time": null,
+        "required_guards": 1,
+        "guard_gap": 0
+      }
+    },
+    {
+      "input": {
+        "time_range": {
+          "start": "09:30",
+          "end": "11:00"
+        },
+        "scheduled_moves": [
+          {
+            "slot": "10:00",
+            "vendor": "BookWorld",
+            "action": "Load-In",
+            "location": "Dock",
+            "planned_status": "Scheduled",
+            "notes": null
+          }
+        ],
+        "eta_updates": [
+          {
+            "vendor": "BookWorld",
+            "eta": "10:16",
+            "source": "email"
+          }
+        ],
+        "crew_roster": [],
+        "permits": [],
+        "security_plan": {
+          "projected_attendance": 300,
+          "guards_confirmed": 2,
+          "zones": null
+        },
+        "requests": []
+      },
+      "expected_output": {
+        "decision": "BLOCK",
+        "reason": "OUT_OF_WINDOW",
+        "reslot_time": null,
+        "required_guards": 2,
+        "guard_gap": 0
+      }
+    }
+  ],
+  "timeout_seconds": 120
+}

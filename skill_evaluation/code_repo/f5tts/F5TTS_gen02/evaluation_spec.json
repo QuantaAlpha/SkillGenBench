@@ -1,0 +1,28 @@
+{
+  "task_id": "F5TTS_gen02",
+  "evaluation_type": "heuristic",
+  "output_kind": "audio",
+  "task_family": "artifact_generation",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "audio_open",
+    "sample_rate",
+    "duration_range"
+  ],
+  "thresholds": {
+    "sample_rate": 24000,
+    "min_duration": 30,
+    "max_duration": 90,
+    "min_rms_db": -60,
+    "max_rms_db": -10
+  },
+  "required_outputs": [
+    "philosophy_speech.wav"
+  ],
+  "pass_input_dir": false,
+  "notes": "Validates successful TTS synthesis with proper text normalization. The audio must be valid WAV at 24kHz, have duration appropriate for the philosophy text (30-90s), and contain non-silent speech energy. Successful synthesis indirectly confirms that numbers, abbreviations, and special characters were properly normalized, as unnormalized text typically causes synthesis failure or severely degraded output."
+}

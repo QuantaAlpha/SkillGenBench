@@ -1,0 +1,6 @@
+[source]
+source = "code_repo"
+repo_name = "Remotion"
+repo_slug = "remotion"
+collection_slug = "remotion"
+skill_scope = "task"

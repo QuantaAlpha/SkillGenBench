@@ -1,0 +1,29 @@
+{
+  "task_id": "TransparentBackground_gen01",
+  "evaluation_type": "heuristic",
+  "output_kind": "image",
+  "task_family": "artifact_generation",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "image_open",
+    "image_dimensions",
+    "niqe"
+  ],
+  "thresholds": {
+    "min_channels": 4,
+    "max_channels": 4,
+    "mode": "RGBA",
+    "min_alpha_nonzero_ratio": 0.01,
+    "max_alpha_full_ratio": 0.95,
+    "niqe_max": 10.0
+  },
+  "required_outputs": [
+    "candidate_002_overlay.png"
+  ],
+  "pass_input_dir": false,
+  "notes": "Task requires background removal with alpha transparency for overlay compositing. Validation checks: (1) PNG format with exactly 4 RGBA channels, (2) presence of transparency (non-zero alpha values indicating removed background), (3) presence of opaque regions (subject preservation), (4) reasonable perceptual quality via NIQE. The alpha channel must show variation indicating proper background removal while preserving the cat subject."
+}

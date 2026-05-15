@@ -1,0 +1,64 @@
+{
+  "schema": "isr_patch_report_v1",
+  "source_file": "SuperResolution_gen01_input.png",
+  "patch_size": 3,
+  "padding_size": 1,
+  "padding_mode": "edge",
+  "patch_order": "row-major",
+  "original_shape": [
+    5,
+    7,
+    3
+  ],
+  "x_extend": 1,
+  "y_extend": 2,
+  "extended_shape": [
+    6,
+    9,
+    3
+  ],
+  "padded_shape": [
+    8,
+    11,
+    3
+  ],
+  "patch_grid": [
+    2,
+    3
+  ],
+  "num_patches": 6,
+  "patch_shape": [
+    5,
+    5,
+    3
+  ],
+  "first_patch_top_left_rgb": [
+    0,
+    100,
+    200
+  ],
+  "first_patch_center_rgb": [
+    11,
+    105,
+    195
+  ],
+  "last_patch_bottom_right_rgb": [
+    46,
+    124,
+    178
+  ],
+  "patch_red_sums": [
+    330,
+    400,
+    445,
+    880,
+    950,
+    995
+  ],
+  "stitched_matches_original": true,
+  "stitched_channel_sums": [
+    805,
+    3920,
+    6615
+  ]
+}

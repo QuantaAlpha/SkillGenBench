@@ -1,0 +1,14 @@
+{
+  "task_id": "DeScratch_gen01",
+  "source": "code_repo",
+  "repo_name": "DeScratch",
+  "repo_slug": "descratch",
+  "collection_slug": "descratch",
+  "skill_scope": "task",
+  "available_modes": [
+    "good_skill"
+  ],
+  "submission_kind": "script",
+  "submission_target_file": "",
+  "expected_output_file": "scratch_mask.png",
+}

@@ -1,0 +1,21 @@
+{
+  "task_id": "NeuroKit_gtb02",
+  "evaluation_type": "groundtruth",
+  "output_kind": "csv",
+  "task_family": "extraction",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/NeuroKit_02/gt.csv",
+  "reference_type": "exact",
+  "reference_strategy": "existing_groundtruth",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "csv_parse",
+    "csv_exact_match"
+  ],
+  "thresholds": {},
+  "required_outputs": [
+    "ecg_peaks.csv"
+  ],
+  "pass_input_dir": false,
+  "notes": "Task requires processing ECG data with NeuroKit2 at 150 Hz sampling rate to extract R-peaks and P-peaks. Output must be CSV with columns containing list-formatted values [value1, value2, ...]. Groundtruth file exists at groundtruth/NeuroKit_02/gt.csv for exact comparison."
+}

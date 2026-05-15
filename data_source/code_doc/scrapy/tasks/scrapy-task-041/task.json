@@ -1,0 +1,12 @@
+{
+  "task_id": "scrapy-task-041",
+  "source": "code_doc",
+  "repo_name": "scrapy",
+  "repo_slug": "scrapy",
+  "collection_slug": "scrapy",
+  "skill_scope": "task",
+  "skill_supported": true,
+  "submission_kind": "agent_output",
+  "submission_target_file": "agent_output.py",
+  "expected_output_file": "",
+}

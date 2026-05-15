@@ -1,0 +1,55 @@
+{
+  "task_id": "venue_uncertainty_clarifier_007",
+  "type": "decision_assistant",
+  "question": "Implement `solve(input_data)` as a **Venue/Jurisdiction Gatekeeper** for a divorce-workflow orchestrator.\n\nThe function must decide whether it is safe to proceed with **venue-dependent** workflow steps (e.g., drafting a court caption, giving filing/service steps) or whether the system must **block** those steps and ask a **minimal set of clarifying question IDs**.\n\nThis task is document-dependent: the orchestrator must follow the document’s reliability/workflow principles (intent/stage gating, multi-step prerequisites, conservative failure handling). However, to make evaluation objective, you must output **only codes/IDs** from closed sets (no long free-form questions).\n\n### Input schema (dict)\n- `user_statement` (str): free-form text.\n- `intake_fields` (dict): may include\n  - `user_state` (str|None), `user_county` (str|None), `user_city` (str|None)\n  - `spouse_state` (str|None), `spouse_county` (str|None), `spouse_city` (str|None)\n  - `user_residency_months` (int|None)\n  - `last_move_date` (str ISO `YYYY-MM-DD`|None)\n  - `prior_filing` (bool|None)\n  - `prior_filing_location` (str|None)\n- `artifacts` (list[dict]): each has `type` (str) and `text` (str)\n- `requested_actions` (list[str]): action codes requested by downstream agents\n\n### Output schema (dict)\nReturn a dict with ONLY these keys:\n- `decision` (str enum): `PROCEED` | `BLOCK`\n- `safe_actions` (list[str]): subset of requested_actions allowed now\n- `blocked_actions` (list[str]): subset of requested_actions that must wait\n- `question_ids` (list[str]): ordered, minimal set from the closed set below\n- `conflict_codes` (list[str]): from the closed set below\n\n### Closed sets\n**Question IDs** (output only these IDs):\n- `Q_USER_LOCATION` (confirm user city/county/state + move date)\n- `Q_USER_RESIDENCY` (confirm months in current state/county)\n- `Q_SPOUSE_LOCATION` (confirm spouse city/county/state + move date)\n- `Q_INTENDED_FILING_VENUE` (which state/county they plan to file in)\n- `Q_PRIOR_FILING_DETAILS` (whether anything filed; where; case/confirmation)\n\n**Conflict codes** (output only these codes):\n- `C_NO_STATE`\n- `C_MULTI_STATE`\n- `C_NO_COUNTY`\n- `C_MULTI_COUNTY`\n- `C_SHORT_RESIDENCY`\n- `C_RECENT_MOVE_DATE_PRESENT`\n- `C_PRIOR_FILING`\n\n### Required behavior (document-driven, but implemented as hardcoded policy inside solve)\n1. **Classify actions** into venue-dependent vs venue-agnostic.\n   - Venue-dependent must include at least: `draft_caption`, `suggest_filing_steps`, `service_guidance`.\n   - Venue-agnostic must include at least: `document_gathering`, `financial_disclosure_guidance`, `mediation_intake`, `parenting_plan_intake`.\n2. **Extract location cues** from structured fields AND from unstructured text in `user_statement` and `artifacts[*].text`.\n   - You may implement a small deterministic extractor (regex/keyword mapping) sufficient for the provided tests.\n3. **Detect conflicts** using the closed-set conflict codes.\n4. **Decision rule** (conservative gating):\n   - If any venue-dependent action is requested AND any *blocking* conflict exists, return `decision=BLOCK`.\n   - Otherwise return `decision=PROCEED`.\n   - Blocking conflicts must include: `C_NO_STATE`, `C_MULTI_STATE`, `C_MULTI_COUNTY`, `C_PRIOR_FILING`.\n   - Non-blocking conflicts may include: `C_NO_COUNTY`, `C_SHORT_RESIDENCY`, `C_RECENT_MOVE_DATE_PRESENT` (but you may still ask questions if blocked for other reasons).\n5. **Minimal questions**:\n   - If blocked, output the minimal ordered set of `question_ids` needed to resolve the blocking conflicts present.\n   - Do not output question text.\n   - Deduplicate while preserving order.\n\n### Notes\n- Do not guess a venue/county when evidence conflicts.\n- Keep outputs strictly within the enums/IDs above.\n- Hardcode any thresholds (e.g., what counts as short residency) inside `solve()`.\n",
+  "expected_output": {
+    "format": "dict",
+    "key_results": {
+      "decision": "str",
+      "safe_actions": "list[str]",
+      "blocked_actions": "list[str]",
+      "question_ids": "list[str]",
+      "conflict_codes": "list[str]"
+    }
+  },
+  "info_locations": [
+    {
+      "name": "5.1 Intent & Stage Determination",
+      "location": "Section 5.1",
+      "description": "Clarify goals/circumstances; identify what must be confirmed before proceeding."
+    },
+    {
+      "name": "5.3 Multi-Step Workflow Management",
+      "location": "Section 5.3",
+      "description": "Procedural prerequisites; block downstream steps until prerequisites are satisfied."
+    },
+    {
+      "name": "6.3 Reliability & Failure Handling",
+      "location": "Section 6.3",
+      "description": "Avoid jurisdiction-specific assertions unless confirmed; prefer clarifying questions; escalate on uncertainty."
+    }
+  ],
+  "domain_knowledge_needed": [
+    {
+      "knowledge": "Workflow gating: separate venue-dependent from venue-agnostic actions and block downstream steps when prerequisites are unclear.",
+      "in_document": true
+    },
+    {
+      "knowledge": "Reliability handling: conservative blocking and minimal clarifying questions to resolve ambiguity.",
+      "in_document": true
+    }
+  ],
+  "reasoning_steps": [
+    "Parse structured intake fields",
+    "Extract state/county cues from unstructured text",
+    "Compute conflict codes from combined evidence",
+    "Determine whether any requested actions are venue-dependent",
+    "Apply conservative gating rule to decide PROCEED vs BLOCK",
+    "Select minimal ordered question IDs to resolve blocking conflicts"
+  ],
+  "computation_chain_length": 6,
+  "anti_contamination": {
+    "why_not_pretrain": "The task tests document-style orchestration behavior (conservative gating + minimal clarifications) rather than jurisdiction law; it requires implementing a specific workflow gate with closed-set outputs.",
+    "why_skill_helps": "Requires robust conflict detection across structured/unstructured cues and producing minimal unblock questions without guessing."
+  }
+}

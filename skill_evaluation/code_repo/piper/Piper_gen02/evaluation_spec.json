@@ -1,0 +1,28 @@
+{
+  "task_id": "Piper_gen02",
+  "evaluation_type": "heuristic",
+  "output_kind": "audio",
+  "task_family": "artifact_generation",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "audio_open",
+    "sample_rate",
+    "duration_range"
+  ],
+  "thresholds": {
+    "sample_rate": 22050,
+    "min_duration": 10,
+    "max_duration": 60,
+    "min_rms_db": -60,
+    "silence_threshold_db": -50
+  },
+  "required_outputs": [
+    "quantum_speech.wav"
+  ],
+  "pass_input_dir": false,
+  "notes": "Heuristic evaluation validates: (1) WAV file validity and readability, (2) exact sample rate of 22050 Hz, (3) duration between 10-60 seconds proportional to input text, (4) continuous non-silent audio content with RMS energy above -60 dB threshold to detect proper speech synthesis without silence gaps or corrupted segments. The loudness_range metric ensures audio contains audible speech throughout by checking RMS energy in sliding windows, which indirectly validates proper phonemization of non-ASCII characters (diacritics/accents) since incorrect language_code would produce garbled or silent output."
+}

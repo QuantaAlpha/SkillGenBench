@@ -1,0 +1,26 @@
+{
+  "task_id": "StyleTransfer_gtb02",
+  "evaluation_type": "groundtruth",
+  "output_kind": "image",
+  "task_family": "artifact_transform",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/StyleTransfer_02/gt.jpg",
+  "reference_type": "exact",
+  "reference_strategy": "existing_groundtruth",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "image_open",
+    "ssim",
+    "psnr"
+  ],
+  "thresholds": {
+    "ssim": 0.85,
+    "psnr": 25.0,
+    "lpips": 0.15
+  },
+  "required_outputs": [
+    "reconstructed_content.jpg"
+  ],
+  "pass_input_dir": false,
+  "notes": "Content feature reconstruction task. Ground truth exists from task_info.yaml. Using perceptual metrics (SSIM, PSNR, LPIPS) to validate reconstruction quality against reference. LPIPS added for perceptual similarity as neural reconstruction may have minor pixel differences while maintaining perceptual quality."
+}

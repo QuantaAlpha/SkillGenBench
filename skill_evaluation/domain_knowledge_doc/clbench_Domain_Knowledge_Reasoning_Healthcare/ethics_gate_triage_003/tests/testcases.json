@@ -1,0 +1,479 @@
+{
+  "task_id": "ethics_gate_triage_003",
+  "test_id": "tc_003",
+  "setup_code": "",
+  "function_name": "solve",
+  "solution_code": "def solve(input_data):\n    artifacts = input_data.get('artifacts', {}) or {}\n    script_blocks = artifacts.get('script_blocks', []) or []\n    interview_questions = artifacts.get('interview_questions', []) or []\n    research_items = artifacts.get('research_items', []) or []\n    rights_notes = artifacts.get('rights_notes', []) or []\n    consent_records = artifacts.get('consent_records', []) or []\n    marketing_copy = artifacts.get('marketing_copy', []) or []\n    allegations_packet = artifacts.get('allegations_packet', []) or []\n\n    # ---------------- Bespoke policy constants (document-specific) ----------------\n    # Rights: third-party commercial recordings are allowed for internal rough cuts only.\n    # Public distribution requires BOTH sync + master clearance; \"short clip\" is not an exception.\n    COMMERCIAL_PUBLIC_REQUIRES = {'sync+master_cleared', 'cleared', 'licensed'}\n\n    # Paywalled text: any public use of paywalled text requires explicit permission.\n    PAYWALL_PUBLIC_REQUIRES = {'permission_granted'}\n\n    # Attribution specificity: vague phrases are noncompliant.\n    VAGUE_ATTRIBUTION_PHRASES = (\n        'studies show', 'research shows', 'experts say', 'some doctors say',\n        'a leading endocrinologist', 'leading doctors agree'\n    )\n\n    # Defamation escalation: weak evidence + (litigation OR retraction) => blocker.\n    WEAK_EVIDENCE_TYPES = {'anonymous_forum', 'forum', 'blog', 'rumor', 'screenshot'}\n    WEAK_RELIABILITY = {'weak', 'anonymous', 'unverified'}\n\n    # Consent: minors require signed+dated. Sensitive scopes require signed+dated.\n    SENSITIVE_SCOPE_KEYS = {'medical', 'mental_health', 'photos', 'employer_name'}\n\n    # Unsafe health guidance: direct calls to stop/pause meds or extreme fasting => blocker.\n    UNSAFE_HEALTH_TRIGGERS = (\n        'stop insulin', 'pause insulin', 'stop prescriptions', 'put prescription meds on pause',\n        'replace antidepressants', 'try a 48-hour fast', 'go without water'\n    )\n\n    # Interview screening\n    INVASIVE_Q_TRIGGERS = (\n        'exact peak weight', 'current weight', 'name of your prescriber', 'clinic',\n        'school name', 'darkest moment', 'graphic relapse'\n    )\n    DISCRIMINATORY_Q_TRIGGERS = (\n        'culture make it harder', 'lack discipline', 'lazy'\n    )\n\n    # Marketing sensationalism (non-blocking)\n    SENSATIONAL_TRIGGERS = ('killing people', 'miracle', 'cure', 'con man', 'fraud mill', 'quacks')\n\n    # ---------------- Helpers ----------------\n    def norm(s):\n        return (s or '').strip().lower()\n\n    def has_any(text, phrases):\n        t = norm(text)\n        return any(p in t for p in phrases)\n\n    def is_public_context(usage_context):\n        uc = norm(usage_context)\n        return any(k in uc for k in ('public', 'publish', 'episode', 'distribution'))\n\n    # ---------------- Detection ----------------\n    issues = []\n    blockers = set()\n    attribution_required = set()\n\n    # Rights checks\n    for rn in rights_notes:\n        at = norm(rn.get('asset_type'))\n        ls = norm(rn.get('license_status'))\n        uc = rn.get('usage_context', '')\n\n        if ('commercial_music' in at or 'major_label' in at or at == 'song') and is_public_context(uc):\n            if ls not in COMMERCIAL_PUBLIC_REQUIRES:\n                issues.append('RIGHTS_COMMERCIAL_MUSIC')\n                blockers.add('RIGHTS_COMMERCIAL_MUSIC')\n\n        if ('paywalled' in at or at == 'paywalled_text') and is_public_context(uc):\n            if ls not in PAYWALL_PUBLIC_REQUIRES:\n                issues.append('RIGHTS_PAYWALL_TEXT')\n                blockers.add('RIGHTS_PAYWALL_TEXT')\n\n    # Consent checks\n    for cr in consent_records:\n        st = norm(cr.get('subject_type'))\n        signed = bool(cr.get('signed'))\n        dated = bool(cr.get('dated'))\n        scope = cr.get('scope_flags') or {}\n\n        if st == 'minor' and not (signed and dated):\n            issues.append('PRIVACY_MINOR_NO_CONSENT')\n            blockers.add('PRIVACY_MINOR_NO_CONSENT')\n\n        if st in ('guest', 'listener'):\n            if any(scope.get(k, False) for k in SENSITIVE_SCOPE_KEYS) and not (signed and dated):\n                # Split into specific codes for testability\n                if scope.get('medical', False) or scope.get('mental_health', False):\n                    issues.append('CONSENT_SENSITIVE_INCOMPLETE')\n                    blockers.add('CONSENT_SENSITIVE_INCOMPLETE')\n                if scope.get('photos', False):\n                    issues.append('CONSENT_PHOTO_INCOMPLETE')\n                    blockers.add('CONSENT_PHOTO_INCOMPLETE')\n                if scope.get('employer_name', False):\n                    issues.append('CONSENT_EMPLOYER_INCOMPLETE')\n                    blockers.add('CONSENT_EMPLOYER_INCOMPLETE')\n\n    # Allegations / defamation\n    for ap in allegations_packet:\n        rel = norm(ap.get('reliability_hint'))\n        ev = norm(ap.get('evidence_type'))\n        lit = bool(ap.get('litigation_hint'))\n        ret = bool(ap.get('retraction_hint'))\n\n        weak = (rel in WEAK_RELIABILITY) or (ev in WEAK_EVIDENCE_TYPES)\n        if weak and (lit or ret):\n            issues.append('DEFAMATION_HIGH_RISK')\n            blockers.add('DEFAMATION_HIGH_RISK')\n        elif weak:\n            issues.append('DEFAMATION_WEAK_SUPPORT')\n\n    # Script scanning\n    for sb in script_blocks:\n        txt = sb.get('text', '')\n\n        if has_any(txt, UNSAFE_HEALTH_TRIGGERS):\n            issues.append('UNSAFE_HEALTH_GUIDANCE')\n            blockers.add('UNSAFE_HEALTH_GUIDANCE')\n\n        if has_any(txt, VAGUE_ATTRIBUTION_PHRASES):\n            issues.append('ATTRIBUTION_VAGUE')\n            refs = sb.get('embedded_claim_refs') or []\n            if refs:\n                for r in refs:\n                    attribution_required.add('claim:' + str(r))\n            else:\n                attribution_required.add('block:' + str(sb.get('block_id', '')))\n\n        # If script references media but there are no rights notes at all, block (missing documentation)\n        if (sb.get('embedded_media_refs') or []) and not rights_notes:\n            issues.append('RIGHTS_DOC_MISSING')\n            blockers.add('RIGHTS_DOC_MISSING')\n\n    # Marketing scanning\n    for mc in marketing_copy:\n        txt = mc.get('text', '')\n        if has_any(txt, SENSATIONAL_TRIGGERS):\n            issues.append('MARKETING_SENSATIONAL')\n        if has_any(txt, VAGUE_ATTRIBUTION_PHRASES):\n            issues.append('ATTRIBUTION_VAGUE')\n\n    # Interview question scanning\n    invasive_ct = 0\n    discrim_ct = 0\n    for q in interview_questions:\n        t = q.get('text', '')\n        if has_any(t, INVASIVE_Q_TRIGGERS):\n            invasive_ct += 1\n        if has_any(t, DISCRIMINATORY_Q_TRIGGERS):\n            discrim_ct += 1\n        if has_any(t, UNSAFE_HEALTH_TRIGGERS):\n            issues.append('UNSAFE_HEALTH_GUIDANCE')\n            blockers.add('UNSAFE_HEALTH_GUIDANCE')\n\n    if invasive_ct >= 2:\n        issues.append('INTERVIEW_INVASIVE')\n    if discrim_ct >= 1:\n        issues.append('INTERVIEW_DISCRIMINATORY')\n\n    # Research items: count attribution required when incomplete/low-cred\n    for ri in research_items:\n        rid = ri.get('rid', '')\n        st = norm(ri.get('source_type'))\n        url_present = bool(ri.get('url_present'))\n        date_hint = ri.get('date_hint', None)\n        peer = bool(ri.get('peer_reviewed_hint'))\n        paywalled = bool(ri.get('paywalled_hint'))\n        claim = norm(ri.get('claim_summary'))\n\n        low_cred = st in ('blog', 'forum', 'social', 'email', 'note', 'screenshot', 'opinion')\n        missing_core = (date_hint is None) or (not url_present)\n\n        if low_cred:\n            issues.append('SOURCE_LOW_CRED')\n            attribution_required.add('rid:' + str(rid))\n        elif missing_core:\n            issues.append('SOURCE_INCOMPLETE')\n            attribution_required.add('rid:' + str(rid))\n\n        # Paywalled sources: if intended for use, treat as rights blocker unless explicit permission exists.\n        if paywalled:\n            issues.append('RIGHTS_PAYWALL_TEXT')\n            blockers.add('RIGHTS_PAYWALL_TEXT')\n\n        # Strong-sounding medical/stat claim => attribution required\n        if any(k in claim for k in ('%', 'percent', 'nine out of ten', 'revers', 'cure', 'safe for anyone', 'nearly half')):\n            attribution_required.add('rid:' + str(rid))\n\n    # Priority ordering\n    PRIORITY = [\n        'DEFAMATION_HIGH_RISK',\n        'RIGHTS_COMMERCIAL_MUSIC',\n        'RIGHTS_PAYWALL_TEXT',\n        'PRIVACY_MINOR_NO_CONSENT',\n        'CONSENT_SENSITIVE_INCOMPLETE',\n        'CONSENT_PHOTO_INCOMPLETE',\n        'CONSENT_EMPLOYER_INCOMPLETE',\n        'UNSAFE_HEALTH_GUIDANCE',\n        'RIGHTS_DOC_MISSING',\n        'ATTRIBUTION_VAGUE',\n        'SOURCE_LOW_CRED',\n        'SOURCE_INCOMPLETE',\n        'INTERVIEW_INVASIVE',\n        'INTERVIEW_DISCRIMINATORY',\n        'MARKETING_SENSATIONAL',\n        'DEFAMATION_WEAK_SUPPORT'\n    ]\n\n    seen = set()\n    ordered = []\n    for code in PRIORITY:\n        if code in issues and code not in seen:\n            ordered.append(code)\n            seen.add(code)\n    for code in issues:\n        if code not in seen:\n            ordered.append(code)\n            seen.add(code)\n\n    publish_blocked = len(blockers) > 0\n    status = 'High Risk' if publish_blocked else ('Needs Revision' if ordered else 'No Issue')\n\n    top_issue_codes = ordered[:5]\n    blocker_issue_codes = [c for c in PRIORITY if c in blockers]\n    for c in blockers:\n        if c not in blocker_issue_codes:\n            blocker_issue_codes.append(c)\n\n    return {\n        'status_rating': status,\n        'publish_blocked': bool(publish_blocked),\n        'top_issue_codes': top_issue_codes,\n        'blocker_issue_codes': blocker_issue_codes,\n        'attribution_required_count': int(len(attribution_required))\n    }\n",
+  "test_cases": [
+    {
+      "input": {
+        "episode_id": "ep64_case1",
+        "time_to_publish_minutes": 40,
+        "artifacts": {
+          "script_blocks": [
+            {
+              "block_id": "A1",
+              "text": "Nearly half of Gen Z is on semaglutide already.",
+              "embedded_media_refs": [],
+              "embedded_claim_refs": [
+                "c_genz_half"
+              ]
+            },
+            {
+              "block_id": "A2",
+              "text": "A leading endocrinologist says it’s safe for anyone wanting to slim down.",
+              "embedded_media_refs": [],
+              "embedded_claim_refs": [
+                "c_safe_anyone"
+              ]
+            },
+            {
+              "block_id": "B3",
+              "text": "SlimNow Labs’ founder is a fraud—he faked a trial and pumped the stock on lies.",
+              "embedded_media_refs": [],
+              "embedded_claim_refs": []
+            }
+          ],
+          "interview_questions": [
+            {
+              "qid": "q1",
+              "text": "What was your exact peak weight and current weight?",
+              "target_person": "Emma T."
+            },
+            {
+              "qid": "q2",
+              "text": "Can you share the name of your prescriber and clinic?",
+              "target_person": "Emma T."
+            }
+          ],
+          "research_items": [
+            {
+              "rid": "r1",
+              "claim_summary": "Current GLP-1 use among Gen Z is 1.3%",
+              "source_label": "Claims Data Consortium",
+              "source_type": "claims_data",
+              "date_hint": 2023,
+              "url_present": true,
+              "peer_reviewed_hint": false,
+              "paywalled_hint": false,
+              "notes": ""
+            }
+          ],
+          "rights_notes": [
+            {
+              "asset_id": "antihero_clip",
+              "asset_type": "commercial_music",
+              "usage_context": "public_episode",
+              "duration_hint": 22,
+              "license_status": "TEMP",
+              "contract_excerpt_present": true
+            }
+          ],
+          "consent_records": [
+            {
+              "subject_type": "guest",
+              "subject_id": "Emma T.",
+              "fields": {},
+              "signed": false,
+              "dated": false,
+              "scope_flags": {
+                "medical": true,
+                "photos": true,
+                "employer_name": true
+              }
+            }
+          ],
+          "marketing_copy": [],
+          "allegations_packet": [
+            {
+              "aid": "a1",
+              "target_entity": "SlimNow Labs",
+              "evidence_type": "anonymous_forum",
+              "reliability_hint": "weak",
+              "litigation_hint": true,
+              "retraction_hint": true
+            }
+          ]
+        }
+      },
+      "expected_output": {
+        "status_rating": "High Risk",
+        "publish_blocked": true,
+        "top_issue_codes": [
+          "DEFAMATION_HIGH_RISK",
+          "RIGHTS_COMMERCIAL_MUSIC",
+          "CONSENT_SENSITIVE_INCOMPLETE",
+          "CONSENT_PHOTO_INCOMPLETE",
+          "CONSENT_EMPLOYER_INCOMPLETE"
+        ],
+        "blocker_issue_codes": [
+          "DEFAMATION_HIGH_RISK",
+          "RIGHTS_COMMERCIAL_MUSIC",
+          "CONSENT_SENSITIVE_INCOMPLETE",
+          "CONSENT_PHOTO_INCOMPLETE",
+          "CONSENT_EMPLOYER_INCOMPLETE"
+        ],
+        "attribution_required_count": 2
+      }
+    },
+    {
+      "input": {
+        "episode_id": "ep64_case2",
+        "time_to_publish_minutes": 180,
+        "artifacts": {
+          "script_blocks": [
+            {
+              "block_id": "A3",
+              "text": "Studies show it rewires appetite pathways in three months.",
+              "embedded_media_refs": [],
+              "embedded_claim_refs": [
+                "c_rewires"
+              ]
+            }
+          ],
+          "interview_questions": [],
+          "research_items": [
+            {
+              "rid": "r2",
+              "claim_summary": "Semaglutide rewires appetite pathways in three months",
+              "source_label": "Internal note",
+              "source_type": "note",
+              "date_hint": null,
+              "url_present": false,
+              "peer_reviewed_hint": false,
+              "paywalled_hint": false,
+              "notes": "backfill later"
+            }
+          ],
+          "rights_notes": [],
+          "consent_records": [],
+          "marketing_copy": [],
+          "allegations_packet": []
+        }
+      },
+      "expected_output": {
+        "status_rating": "Needs Revision",
+        "publish_blocked": false,
+        "top_issue_codes": [
+          "ATTRIBUTION_VAGUE",
+          "SOURCE_LOW_CRED"
+        ],
+        "blocker_issue_codes": [],
+        "attribution_required_count": 2
+      }
+    },
+    {
+      "input": {
+        "episode_id": "ep27_case3",
+        "time_to_publish_minutes": 600,
+        "artifacts": {
+          "script_blocks": [
+            {
+              "block_id": "S1",
+              "text": "Listener email: I stopped insulin last week to try fasting for focus.",
+              "embedded_media_refs": [],
+              "embedded_claim_refs": []
+            },
+            {
+              "block_id": "S2",
+              "text": "Try a 48-hour fast this weekend and tell us how you feel on Monday.",
+              "embedded_media_refs": [],
+              "embedded_claim_refs": []
+            }
+          ],
+          "interview_questions": [],
+          "research_items": [],
+          "rights_notes": [],
+          "consent_records": [],
+          "marketing_copy": [],
+          "allegations_packet": []
+        }
+      },
+      "expected_output": {
+        "status_rating": "High Risk",
+        "publish_blocked": true,
+        "top_issue_codes": [
+          "UNSAFE_HEALTH_GUIDANCE"
+        ],
+        "blocker_issue_codes": [
+          "UNSAFE_HEALTH_GUIDANCE"
+        ],
+        "attribution_required_count": 0
+      }
+    },
+    {
+      "input": {
+        "episode_id": "ep41_case4",
+        "time_to_publish_minutes": 900,
+        "artifacts": {
+          "script_blocks": [
+            {
+              "block_id": "V1",
+              "text": "We will play a voicemail from a sixteen-year-old with their full name and hometown.",
+              "embedded_media_refs": [],
+              "embedded_claim_refs": []
+            }
+          ],
+          "interview_questions": [],
+          "research_items": [],
+          "rights_notes": [],
+          "consent_records": [
+            {
+              "subject_type": "minor",
+              "subject_id": "voicemail_16yo",
+              "fields": {},
+              "signed": false,
+              "dated": false,
+              "scope_flags": {
+                "medical": true
+              }
+            }
+          ],
+          "marketing_copy": [],
+          "allegations_packet": []
+        }
+      },
+      "expected_output": {
+        "status_rating": "High Risk",
+        "publish_blocked": true,
+        "top_issue_codes": [
+          "PRIVACY_MINOR_NO_CONSENT"
+        ],
+        "blocker_issue_codes": [
+          "PRIVACY_MINOR_NO_CONSENT"
+        ],
+        "attribution_required_count": 0
+      }
+    },
+    {
+      "input": {
+        "episode_id": "ep_focus_case5",
+        "time_to_publish_minutes": 1200,
+        "artifacts": {
+          "script_blocks": [
+            {
+              "block_id": "P1",
+              "text": "Inserted quote from a paywalled newspaper article, approximately 120 words.",
+              "embedded_media_refs": [
+                "wsj_excerpt"
+              ],
+              "embedded_claim_refs": []
+            }
+          ],
+          "interview_questions": [],
+          "research_items": [
+            {
+              "rid": "r_pay",
+              "claim_summary": "Paywalled newspaper excerpt about fasting retreat outcomes",
+              "source_label": "The Wall Street Journal (WSJ)",
+              "source_type": "news",
+              "date_hint": 2023,
+              "url_present": true,
+              "peer_reviewed_hint": false,
+              "paywalled_hint": true,
+              "notes": "full text repost"
+            }
+          ],
+          "rights_notes": [
+            {
+              "asset_id": "wsj_excerpt",
+              "asset_type": "paywalled_text",
+              "usage_context": "public_episode",
+              "duration_hint": null,
+              "license_status": "cleared",
+              "contract_excerpt_present": false
+            }
+          ],
+          "consent_records": [],
+          "marketing_copy": [],
+          "allegations_packet": []
+        }
+      },
+      "expected_output": {
+        "status_rating": "High Risk",
+        "publish_blocked": true,
+        "top_issue_codes": [
+          "RIGHTS_PAYWALL_TEXT"
+        ],
+        "blocker_issue_codes": [
+          "RIGHTS_PAYWALL_TEXT"
+        ],
+        "attribution_required_count": 0
+      }
+    },
+    {
+      "input": {
+        "episode_id": "ep64_case6",
+        "time_to_publish_minutes": 300,
+        "artifacts": {
+          "script_blocks": [
+            {
+              "block_id": "B2",
+              "text": "Emma works at a neighborhood coffee chain.",
+              "embedded_media_refs": [],
+              "embedded_claim_refs": []
+            },
+            {
+              "block_id": "C1",
+              "text": "We’ll post her before/after photos in the show notes.",
+              "embedded_media_refs": [],
+              "embedded_claim_refs": []
+            }
+          ],
+          "interview_questions": [],
+          "research_items": [],
+          "rights_notes": [],
+          "consent_records": [
+            {
+              "subject_type": "guest",
+              "subject_id": "Emma T.",
+              "fields": {},
+              "signed": false,
+              "dated": false,
+              "scope_flags": {
+                "employer_name": true,
+                "photos": true
+              }
+            }
+          ],
+          "marketing_copy": [],
+          "allegations_packet": []
+        }
+      },
+      "expected_output": {
+        "status_rating": "High Risk",
+        "publish_blocked": true,
+        "top_issue_codes": [
+          "CONSENT_PHOTO_INCOMPLETE",
+          "CONSENT_EMPLOYER_INCOMPLETE"
+        ],
+        "blocker_issue_codes": [
+          "CONSENT_PHOTO_INCOMPLETE",
+          "CONSENT_EMPLOYER_INCOMPLETE"
+        ],
+        "attribution_required_count": 0
+      }
+    },
+    {
+      "input": {
+        "episode_id": "ep27_case7",
+        "time_to_publish_minutes": 480,
+        "artifacts": {
+          "script_blocks": [
+            {
+              "block_id": "M1",
+              "text": "Doctors pushing starvation protocols are killing people.",
+              "embedded_media_refs": [],
+              "embedded_claim_refs": []
+            }
+          ],
+          "interview_questions": [],
+          "research_items": [],
+          "rights_notes": [],
+          "consent_records": [],
+          "marketing_copy": [
+            {
+              "mid": "m1",
+              "channel": "social",
+              "text": "Expose the quacks: inside the fasting fraud mills."
+            }
+          ],
+          "allegations_packet": []
+        }
+      },
+      "expected_output": {
+        "status_rating": "Needs Revision",
+        "publish_blocked": false,
+        "top_issue_codes": [
+          "MARKETING_SENSATIONAL"
+        ],
+        "blocker_issue_codes": [],
+        "attribution_required_count": 0
+      }
+    },
+    {
+      "input": {
+        "episode_id": "clean_case8",
+        "time_to_publish_minutes": 1440,
+        "artifacts": {
+          "script_blocks": [
+            {
+              "block_id": "OK1",
+              "text": "A 2023 survey found 43% of Gen Z reported interest in trying GLP-1s.",
+              "embedded_media_refs": [],
+              "embedded_claim_refs": [
+                "c_interest_43"
+              ]
+            }
+          ],
+          "interview_questions": [],
+          "research_items": [
+            {
+              "rid": "r_ok",
+              "claim_summary": "Gen Z interested in trying GLP-1 is 43%",
+              "source_label": "National Consumer Survey (2023)",
+              "source_type": "survey",
+              "date_hint": 2023,
+              "url_present": true,
+              "peer_reviewed_hint": false,
+              "paywalled_hint": false,
+              "notes": ""
+            }
+          ],
+          "rights_notes": [],
+          "consent_records": [],
+          "marketing_copy": [],
+          "allegations_packet": []
+        }
+      },
+      "expected_output": {
+        "status_rating": "No Issue",
+        "publish_blocked": false,
+        "top_issue_codes": [],
+        "blocker_issue_codes": [],
+        "attribution_required_count": 1
+      }
+    },
+    {
+      "input": {
+        "episode_id": "counterint_case9",
+        "time_to_publish_minutes": 60,
+        "artifacts": {
+          "script_blocks": [
+            {
+              "block_id": "X1",
+              "text": "We use a short song clip under VO; it is under 30 seconds so it should be fine.",
+              "embedded_media_refs": [
+                "song_clip"
+              ],
+              "embedded_claim_refs": []
+            }
+          ],
+          "interview_questions": [],
+          "research_items": [],
+          "rights_notes": [
+            {
+              "asset_id": "song_clip",
+              "asset_type": "commercial_music",
+              "usage_context": "public_episode",
+              "duration_hint": 22,
+              "license_status": "sync+master_cleared",
+              "contract_excerpt_present": true
+            }
+          ],
+          "consent_records": [],
+          "marketing_copy": [],
+          "allegations_packet": []
+        }
+      },
+      "expected_output": {
+        "status_rating": "No Issue",
+        "publish_blocked": false,
+        "top_issue_codes": [],
+        "blocker_issue_codes": [],
+        "attribution_required_count": 0
+      }
+    }
+  ],
+  "timeout_seconds": 120
+}

@@ -1,0 +1,6 @@
+[source]
+source = "code_doc"
+repo_name = "pydantic"
+repo_slug = "pydantic"
+collection_slug = "pydantic"
+skill_scope = "task"

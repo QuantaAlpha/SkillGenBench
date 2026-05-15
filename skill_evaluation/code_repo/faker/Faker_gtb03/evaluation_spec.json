@@ -1,0 +1,23 @@
+{
+  "task_id": "Faker_gtb03",
+  "evaluation_type": "groundtruth",
+  "output_kind": "text",
+  "task_family": "structured_generation",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/Faker_03/gt.txt",
+  "reference_type": "exact",
+  "reference_strategy": "existing_groundtruth",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "text_nonempty",
+    "regex_constraints"
+  ],
+  "thresholds": {
+    "min_length": 10
+  },
+  "required_outputs": [
+    "fake_text.txt"
+  ],
+  "pass_input_dir": false,
+  "notes": "Task requires using Faker to generate synthetic text based on input file. Since Faker generates random data, exact groundtruth matching is not appropriate. Instead, we verify that: (1) output exists and is non-empty, (2) output has reasonable length suggesting actual generation occurred, and (3) output differs from input (synthetic replacement occurred). The reference groundtruth file exists but should not be used for exact matching due to the non-deterministic nature of Faker."
+}

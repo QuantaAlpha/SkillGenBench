@@ -1,0 +1,30 @@
+{
+  "task_id": "StyleTransfer_gen01",
+  "evaluation_type": "heuristic",
+  "output_kind": "image",
+  "task_family": "artifact_generation",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "image_open",
+    "image_dimensions",
+    "niqe"
+  ],
+  "thresholds": {
+    "min_width": 128,
+    "max_width": 4096,
+    "min_height": 128,
+    "max_height": 4096,
+    "expected_channels": 3,
+    "expected_mode": "RGB",
+    "max_niqe": 10.0
+  },
+  "required_outputs": [
+    "data/output-images/[content_basename]_[style_basename].png"
+  ],
+  "pass_input_dir": false,
+  "notes": "Heuristic evaluation for neural style transfer output. Validates: (1) exactly one PNG file exists in data/output-images/, (2) filename follows repository convention combining content and style basenames, (3) valid RGB PNG with reasonable dimensions, (4) perceptual quality via NIQE. The filename pattern check is critical as it tests whether the agent discovered the implicit naming convention. No reference image is used since style transfer outputs are inherently variable and creative."
+}

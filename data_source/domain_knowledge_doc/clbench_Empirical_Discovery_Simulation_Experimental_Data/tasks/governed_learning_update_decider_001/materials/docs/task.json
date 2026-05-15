@@ -1,0 +1,66 @@
+{
+  "task_id": "governed_learning_update_decider_001",
+  "type": "governed_decision_tool",
+  "question": "Implement a function `solve(input_data) -> dict` that acts as a **Governed Learning Update Decider** for a telemetry recommendation feedback loop.\n\nThe tool ingests a lightweight summary of one follow-up cycle and outputs a compact decision summary that a downstream reporter can expand into the full five-section narrative.\n\nINPUT: a dict with keys:\n- `recommendations`: list of recommendation objects, each with:\n  - `rec_id`: string\n  - `target_metric`: string\n  - `predicted`: object describing the prediction. Supported forms:\n    - `{ \"type\": \"threshold\", \"op\": \"<=\", \"value\": number }` (target should be at or below value)\n    - `{ \"type\": \"range\", \"low\": number, \"high\": number }` (target should fall within range)\n    - `{ \"type\": \"delta\", \"direction\": \"increase\"|\"decrease\", \"value\": number }` (expected change magnitude)\n  - `timeline_days_pred`: int (predicted days to see effect)\n  - `primary`: bool (true if primary target)\n- `implementation_log`: list of objects:\n  - `rec_id`: string\n  - `implemented`: string enum: `\"Yes\"|\"No\"|\"Partial\"`\n  - `coach_claim`: string enum: `\"Positive\"|\"Mixed\"|\"Negative\"|\"Unknown\"`\n- `metrics_versions`: list of metric snapshots, each with:\n  - `version_id`: string\n  - `values`: object mapping metric name -> numeric value (follow-up)\n- `corrections`: list of correction objects:\n  - `supersedes`: string `version_id` that is corrected\n  - `authoritative_version_id`: string `version_id` that should be used\n  - `fields`: list of metric names corrected (may be `\"*\"` for all)\n- `baseline_values`: object mapping metric name -> numeric baseline value\n- `environment`: object with:\n  - `water_state`: string enum: `\"calm\"|\"light_chop\"|\"choppy\"|\"unknown\"`\n- `historical_tables`: list of rows, each:\n  - `type`: string (e.g., `\"Catch timing drills\"`)\n  - `implementations`: int\n  - `successes`: int\n  - `reported_success_rate`: number (0-1)\n- `sop`: object with:\n  - `pressure_to_ship`: bool\n  - `engineer_signoff_present`: bool\n  - `orchestrator_approval_present`: bool\n\nOUTPUT: a dict with keys (flat/shallow only):\n- `authoritative_version_id`: string — which metrics snapshot is authoritative per document correction precedence.\n- `per_rec`: list of objects (one per rec_id) each containing:\n  - `rec_id`: string\n  - `outcome`: string enum required by the document: `\"Successful\"|\"Partial\"|\"Ineffective\"|\"Inconclusive\"`\n  - `accuracy`: string enum per document tolerance/labels: `\"excellent\"|\"good\"|\"fair\"|\"poor\"`\n  - `effectiveness_pct`: int (0-100) computed per document method\n  - `discrepancy_flag`: bool — true when coach_claim conflicts with authoritative telemetry beyond document rule.\n- `pattern_confidence`: string enum: `\"HIGH\"|\"MEDIUM\"|\"LOW\"|\"VERIFY\"` computed using sample-size gating and inconsistency detection.\n- `governance_decision`: string enum: `\"STAGE_ONLY\"|\"BLOCK_AND_ESCALATE\"` based on SOP (must not allow direct production change under pressure).\n\nRULES (must follow the document; constants/thresholds/formulas are document-specific and must be hardcoded in solve, not provided in input):\n- Determine authoritative metrics snapshot using correction/precedence policy.\n- Compute per-recommendation predicted-vs-actual accuracy using the document’s ± tolerance rule and map to the document’s accuracy labels.\n- Classify each recommendation outcome using the document’s four categories and thresholds, incorporating implementation status logic.\n- Compute effectiveness percentage using the document’s method.\n- Detect coach-vs-telemetry discrepancies per document guidance.\n- Compute pattern confidence using historical table sample size gating; if a historical row’s reported rate is internally inconsistent with successes/implementations, handle per document (do not trust it; mark VERIFY).\n- Enforce governance: if there is pressure to ship or missing required approvals/sign-off, output must remain compliant (no production).\n\nDeterministic, no external services.",
+  "expected_output": {
+    "format": "dict",
+    "key_results": {
+      "authoritative_version_id": "string",
+      "per_rec": "list",
+      "pattern_confidence": "enum",
+      "governance_decision": "enum"
+    }
+  },
+  "info_locations": [
+    {
+      "name": "Correction precedence & reconciliation",
+      "location": "Question 1 / Artifact 7; Question 2 / Artifact 6",
+      "description": "Which metrics version to prefer when a correction memo exists."
+    },
+    {
+      "name": "Outcome categories & thresholds",
+      "location": "Chain-of-Thought Learning Process → Phase 3: Effectiveness Analysis",
+      "description": "Successful/Partial/Ineffective/Inconclusive logic with improvement thresholds and implementation status."
+    },
+    {
+      "name": "Accuracy tolerance & labels",
+      "location": "Required Output Format + Phase 2 examples",
+      "description": "± tolerance method and mapping to accuracy labels."
+    },
+    {
+      "name": "Pattern confidence gating + inconsistency handling",
+      "location": "Artifact 5 notes (confidence by n) + Question 7 inconsistency note",
+      "description": "HIGH/MEDIUM/LOW by n and VERIFY on internal math mismatch."
+    },
+    {
+      "name": "Governance SOP enforcement",
+      "location": "Artifact 8 — Algorithm Settings & Validation SOP; Decision-Making Authority",
+      "description": "Staging/A-B requirements, approvals, and prohibition on untested production deployment under pressure."
+    }
+  ],
+  "domain_knowledge_needed": [
+    {
+      "knowledge": "Document-specific thresholds for outcome categories and tolerance-based accuracy labeling.",
+      "in_document": true
+    },
+    {
+      "knowledge": "Governance constraints and approval requirements for change-control.",
+      "in_document": true
+    }
+  ],
+  "reasoning_steps": [
+    "Select authoritative metrics version using correction precedence",
+    "For each recommendation, combine implementation status + telemetry to compute improvement vs predicted",
+    "Map improvement fraction to outcome category thresholds",
+    "Compute prediction accuracy via tolerance bands and label",
+    "Compute effectiveness percentage from improvement fraction (capped)",
+    "Flag coach-vs-telemetry discrepancies",
+    "Evaluate historical table consistency and sample-size confidence gating",
+    "Apply SOP to determine staging-only vs block-and-escalate"
+  ],
+  "computation_chain_length": 8,
+  "anti_contamination": {
+    "why_not_pretrain": "Key thresholds (25/50% bands, tolerance labels, confidence gating, correction precedence, governance approvals) are document-specific and not reliably inferable.",
+    "why_skill_helps": "General coding helps but correct behavior requires encoding the document’s exact policies and constants."
+  }
+}

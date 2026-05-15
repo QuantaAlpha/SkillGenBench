@@ -1,0 +1,33 @@
+{
+  "task_id": "ScrapeGraphAI_gen02",
+  "evaluation_type": "reference",
+  "output_kind": "json",
+  "task_family": "extraction",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/ScrapeGraphAI_gen02/sections.json",
+  "reference_type": "json",
+  "reference_strategy": "hierarchical_structure_comparison",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "json_parse",
+    "json_schema",
+    "field_constraints",
+    "json_exact_match"
+  ],
+  "thresholds": {
+    "min_top_level_sections": 8,
+    "min_hierarchy_depth": 3,
+    "schema_match_required": true,
+    "required_keys": [
+      "section_title",
+      "level",
+      "text_content",
+      "subsections"
+    ]
+  },
+  "required_outputs": [
+    "sections.json"
+  ],
+  "pass_input_dir": false,
+  "notes": "This task extracts hierarchical section structure from Wikipedia HTML. Evaluation uses a reference JSON file containing the expected nested structure. Key validation points: (1) JSON validity, (2) exact schema adherence with required keys (section_title, level, text_content, subsections), (3) correct level numbering starting at 1 for top-level sections, (4) proper nesting of subsections with level increments, (5) minimum 8 top-level sections, (6) hierarchy depth of at least 3 levels. The reference file serves as the canonical structure extracted from the Wikipedia article on History of the Internet. Comparison should validate both structural correctness (schema, nesting, levels) and content accuracy (section titles, text content) against the reference."
+}

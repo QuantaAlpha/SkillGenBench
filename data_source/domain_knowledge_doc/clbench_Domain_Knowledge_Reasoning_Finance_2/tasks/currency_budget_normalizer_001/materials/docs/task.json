@@ -1,0 +1,58 @@
+{
+  "task_id": "currency_budget_normalizer_001",
+  "type": "finance_normalization_tool",
+  "question": "Implement `solve(input_data)` that acts as a **Currency Conversion & Budget Normalization** tool for an aviation requirements validator.\n\nINPUT (dict):\n- `budget`: number | null — the customer-stated total budget amount (in the currency indicated by `payment_currency`).\n- `payment_currency`: string | dict — either a single currency code, or a split-payment object mapping currency codes to proportions (floats).\n- `provided_converted_to_usd`: number | null — an optional USD value supplied by an upstream system that must be validated for math consistency when conversion is applicable.\n\nOUTPUT (dict):\n- `status`: string — one of `CLEAR`, `SOFT_WARNING`, `HARD_FAIL`.\n- `currency_conversion`: dict with keys:\n  - `original_currency`: string | dict\n  - `original_amount`: number | null\n  - `converted_to_usd`: number\n  - `exchange_rate_date`: string\n- `hard_violations`: list of objects `{parameter, provided_value, required_range, violation_type}`.\n- `soft_warnings`: list of objects `{parameter, warning_message, recommendation}`.\n\nRULES (from the document):\n- Normalize all budgets to USD using the fixed year-end exchange-rate table and the specified conversion formula.\n- Only a limited set of currencies is accepted; any other currency must trigger a hard failure.\n- For split payments, validate that proportions sum to 1.0 within the document tolerance; otherwise hard fail.\n- Store both the original currency/amount and the converted USD value for auditability.\n- Perform a pre-output logical validation: if a converted USD value is provided, verify it matches the conversion math; inconsistencies must be treated as a hard failure.\n- Determine final status based on whether any hard violations exist; otherwise clear (this tool does not generate soft warnings unless explicitly required by the document logic).",
+  "expected_output": {
+    "format": "dict",
+    "key_results": {
+      "status": "CLEAR|SOFT_WARNING|HARD_FAIL",
+      "currency_conversion": "object",
+      "hard_violations": "array",
+      "soft_warnings": "array"
+    }
+  },
+  "info_locations": [
+    {
+      "name": "Unit Normalization (Currency)",
+      "location": "<responsibilities>/2",
+      "description": "Accepted currencies, fixed exchange rates, and conversion formula."
+    },
+    {
+      "name": "Phase 5: Currency Conversion & Validation",
+      "location": "<validation_logic>/Phase 5",
+      "description": "Split-payment proportion validation, conversion storage, and conversion math validation."
+    },
+    {
+      "name": "Pre-Output Validation (currency conversion check)",
+      "location": "<validation>/Logical Validation",
+      "description": "Must verify converted = original / rate when conversion performed."
+    },
+    {
+      "name": "Invalid Currency Handling",
+      "location": "<error_handling>/6",
+      "description": "Hard-fail behavior for unsupported currencies and invalid split proportions."
+    }
+  ],
+  "domain_knowledge_needed": [
+    {
+      "knowledge": "FX conversion using fixed rates and auditability requirements",
+      "in_document": true
+    },
+    {
+      "knowledge": "Tolerance-based validation for proportions summing to 1.0",
+      "in_document": true
+    }
+  ],
+  "reasoning_steps": [
+    "Validate payment_currency format (single vs split object) and currency codes against accepted list",
+    "If split, validate proportions sum to 1.0 within tolerance",
+    "Compute converted_to_usd using fixed rates and the specified formula (or weighted sum for split)",
+    "If provided_converted_to_usd exists, validate it matches computed conversion within a small numeric tolerance",
+    "Assemble currency_conversion block and set status based on presence of hard violations"
+  ],
+  "computation_chain_length": 5,
+  "anti_contamination": {
+    "why_not_pretrain": "Correct behavior depends on a specific fixed exchange-rate table, a specific conversion formula direction (divide by rate), and a specific split-sum tolerance, all of which are document-defined.",
+    "why_skill_helps": "Requires careful validation logic, numeric tolerance handling, and producing an auditable structured output."
+  }
+}

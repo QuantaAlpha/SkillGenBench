@@ -1,0 +1,26 @@
+{
+  "task_id": "ScikitImage_gen05",
+  "evaluation_type": "heuristic",
+  "output_kind": "image",
+  "task_family": "detection_or_classification",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "image_open",
+    "image_dimensions",
+    "niqe"
+  ],
+  "thresholds": {
+    "min_unique_colors": 2,
+    "max_background_deviation": 0,
+    "min_component_pixels": 1
+  },
+  "required_outputs": [
+    "labeled_components.png"
+  ],
+  "pass_input_dir": true,
+  "notes": "Heuristic evaluation checks: (1) output is valid RGB PNG, (2) dimensions match input mask, (3) background pixels are black (0,0,0), (4) each connected component has uniform non-black color, (5) number of distinct non-black colors matches expected component count from 4-connectivity labeling of input. Histogram similarity metric used to verify color distribution properties. Input directory passed to enable reading input mask for dimension and component count validation."
+}

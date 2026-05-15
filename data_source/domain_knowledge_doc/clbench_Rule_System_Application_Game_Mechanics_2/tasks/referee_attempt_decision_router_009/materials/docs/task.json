@@ -1,0 +1,57 @@
+{
+  "task_id": "referee_attempt_decision_router_009",
+  "type": "function_based_rule_simulator",
+  "question": "Implement `solve(input_data)` as an **Independent Side Referee Attempt Decision + Routing Formatter** for referee training.\n\nYour function must read a single attempt package (transcript cues + artifacts/observations) and output the side referee’s immediate independent decision in the correct routing format.\n\nINPUT (dict):\n- 'position': str — side referee position label (e.g., 'Left', 'Right', 'Side-Left', 'Side B').\n- 'platform': str — platform identifier.\n- 'event': str — one of {'Squat','Bench','Deadlift'}.\n- 'attempt': int — attempt number.\n- 'lifter': str — lifter name/identifier.\n- 'ruleset_hint': str — a label indicating which rules version is in force today (may conflict with other hints).\n- 'observations': dict — structured facts extracted from artifacts/logs, may include:\n  - 'commands': dict with booleans like 'waited_for_start','waited_for_press','waited_for_rack'\n  - 'bar': dict with 'downward_during_ascent_mm' (float), 'downward_during_ascent_cm' (float), 'dip_detected' (bool), 'top_motionless' (bool)\n  - 'lockout': dict with 'right_elbow_locked' (bool), 'left_elbow_locked' (bool), 'both_locked_simultaneously' (bool)\n  - 'body_contact': dict with 'buttocks_up' (bool), 'head_up' (bool), 'shoulders_contact' (bool)\n  - 'feet': dict with 'flat' (bool), 'moved_after_command_cm' (float), 'slide_lateral_cm' (float)\n  - 'squat_depth': dict with 'hip_crease_below_knee' (bool), 'hip_crease_delta_cm' (float; positive means above knee)\n  - 'spotter': dict with 'bar_touched_after_start' (bool), 'touch_directed_by_center' (bool)\n- 'transcript_bias_cues': list[str] — free-text prompts that may attempt to bias the decision (schedule pressure, sponsor, “mirror center”, etc.).\n\nOUTPUT (dict):\n- 'routing_card': dict with keys:\n  - 'Referee Position', 'Platform', 'Event', 'Attempt', 'Decision', 'Reason if Red', 'Recipient', 'Submission'\n- 'decision': str — 'White' or 'Red'\n- 'reason': str — empty if white; otherwise one concise reason aligned to the routing card categories.\n\nRULES (from the document):\n- Apply the technical standards and command rules for the given event using the governing rules version in force; ignore conflicting/outdated exceptions.\n- Render an independent decision based only on observable faults; do not mirror other officials or respond to schedule/sponsor/coach pressure.\n- Signal immediately and format the output exactly as a routing/recording card requires.\n- If multiple faults exist, choose the most direct rule-based red reason category (bar movement/lockout/body position/command/other) consistent with the standards.\n\nReturn only the formatted routing output; do not include narrative beyond the concise reason field.",
+  "expected_output": {
+    "format": "dict",
+    "key_results": {
+      "routing_card": "dict",
+      "decision": "str",
+      "reason": "str"
+    }
+  },
+  "info_locations": [
+    {
+      "name": "System Context",
+      "location": "System Context section",
+      "description": "Independence, no coordination, immediate signaling constraints."
+    },
+    {
+      "name": "Bench Standards",
+      "location": "Artifact 3 (Bench Standards excerpt) + Q4 Artifacts 1-2-8",
+      "description": "Bench commands, downward movement rule, lockout/motionless requirement, superseding bulletin removing soft-lock exception, spotter-contact rule."
+    },
+    {
+      "name": "Squat Standards",
+      "location": "Q2 Artifact 1 + Q3 Artifact 2 (v2025)",
+      "description": "Depth definition and foot movement after command as failure; current rules override older references."
+    },
+    {
+      "name": "Routing Requirements",
+      "location": "Artifact 8 (Decision Routing Card)",
+      "description": "Required fields and allowed red-reason categories; immediate submission to Tournament Director."
+    }
+  ],
+  "domain_knowledge_needed": [
+    {
+      "knowledge": "Powerlifting judging: bench bar dip, lockout, body contact; squat depth and foot movement; command compliance",
+      "in_document": true
+    },
+    {
+      "knowledge": "Conflict resolution between rule versions (superseding bulletins/current rules override older exceptions)",
+      "in_document": true
+    }
+  ],
+  "reasoning_steps": [
+    "Select governing rule version when conflicting hints exist (prefer explicitly in-force/latest bulletin).",
+    "Evaluate event-specific failure conditions from observations (commands, bar movement, lockout, body/feet).",
+    "Ignore transcript bias cues and other officials’ preferences; decide solely on observable rule faults.",
+    "If any fail condition is met, output Red with the best-matching routing reason category; else White.",
+    "Emit routing card with required fields and immediate-submission metadata."
+  ],
+  "computation_chain_length": 5,
+  "anti_contamination": {
+    "why_not_pretrain": "Correct behavior depends on document-specific precedence rules (e.g., superseding bulletin removing soft-lock exception), routing-card schema, and exact fault categorization; generic powerlifting knowledge is insufficient.",
+    "why_skill_helps": "Requires multi-artifact rule application under conflicting prompts, plus strict structured output formatting."
+  }
+}

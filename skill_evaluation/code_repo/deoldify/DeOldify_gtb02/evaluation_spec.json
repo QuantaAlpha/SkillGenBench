@@ -1,0 +1,27 @@
+{
+  "task_id": "DeOldify_gtb02",
+  "evaluation_type": "reference",
+  "output_kind": "image",
+  "task_family": "artifact_transform",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/DeOldify_02/gt.png",
+  "reference_type": "reference_output",
+  "reference_strategy": "existing_groundtruth",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "image_open",
+    "ssim",
+    "psnr"
+  ],
+  "thresholds": {
+    "ssim_min": 0.85,
+    "psnr_min": 25.0,
+    "ciede2000_max": 2.0,
+    "niqe_max": 7.0
+  },
+  "required_outputs": [
+    "deoldify_artistic.webp"
+  ],
+  "pass_input_dir": false,
+  "notes": "Colorization is non-deterministic and model-dependent. Reference image serves as quality baseline rather than exact ground truth. SSIM/PSNR check structural preservation, CIEDE2000 validates color plausibility, and NIQE ensures perceptual quality."
+}

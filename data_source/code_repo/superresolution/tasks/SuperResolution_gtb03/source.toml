@@ -1,0 +1,6 @@
+[source]
+source = "code_repo"
+repo_name = "SuperResolution"
+repo_slug = "superresolution"
+collection_slug = "superresolution"
+skill_scope = "task"

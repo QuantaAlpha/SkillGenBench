@@ -1,0 +1,25 @@
+{
+  "task_id": "TransparentBackground_gtb03",
+  "evaluation_type": "reference",
+  "output_kind": "image",
+  "task_family": "artifact_transform",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/TransparentBackground_03/gt.jpg",
+  "reference_type": "reference_implementation",
+  "reference_strategy": "existing_groundtruth",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "image_open",
+    "ssim",
+    "psnr"
+  ],
+  "thresholds": {
+    "ssim": 0.85,
+    "lpips": 0.25
+  },
+  "required_outputs": [
+    "blurred_background.jpg"
+  ],
+  "pass_input_dir": false,
+  "notes": "Background blurring is a non-deterministic transformation that depends on segmentation quality and blur parameters. Using reference evaluation with perceptual metrics (SSIM, LPIPS) rather than groundtruth since exact pixel-perfect match is not expected. Thresholds allow for reasonable variation in blur implementation while ensuring semantic correctness."
+}

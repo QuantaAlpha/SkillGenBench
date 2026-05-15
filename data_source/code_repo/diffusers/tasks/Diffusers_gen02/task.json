@@ -1,0 +1,14 @@
+{
+  "task_id": "Diffusers_gen02",
+  "source": "code_repo",
+  "repo_name": "Diffusers",
+  "repo_slug": "diffusers",
+  "collection_slug": "diffusers",
+  "skill_scope": "task",
+  "available_modes": [
+    "good_skill"
+  ],
+  "submission_kind": "script",
+  "submission_target_file": "",
+  "expected_output_file": "upscaled_4x.png",
+}

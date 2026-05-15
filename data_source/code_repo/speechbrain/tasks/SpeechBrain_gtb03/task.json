@@ -1,0 +1,14 @@
+{
+  "task_id": "SpeechBrain_gtb03",
+  "source": "code_repo",
+  "repo_name": "SpeechBrain",
+  "repo_slug": "speechbrain",
+  "collection_slug": "speechbrain",
+  "skill_scope": "task",
+  "available_modes": [
+    "good_skill"
+  ],
+  "submission_kind": "script",
+  "submission_target_file": "",
+  "expected_output_file": "transcription.txt",
+}

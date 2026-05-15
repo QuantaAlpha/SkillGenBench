@@ -1,0 +1,52 @@
+{
+  "task_id": "technique_adjusted_micronutrient_sodium_003",
+  "type": "nutrition_calc_tool",
+  "question": "Implement `solve(input_data)` as a **Technique-Adjusted Sodium & Vitamin C Calculator** for a single dish.\n\nINPUT: a dict with keys:\n- 'servings_declared': int — servings stated on the chosen recipe version header.\n- 'servings_yield_log': int or null — actual plated servings from yield log; if null, no yield log.\n- 'soy_sauce_tbsp': float — total tablespoons of soy sauce used in marinade.\n- 'soy_sauce_sodium_mg_per_tbsp': int — sodium mg per tbsp for the soy sauce variant actually used.\n- 'marinade_brushed_tbsp': float — tablespoons of soy sauce that were brushed/applied during cooking (counted fully).\n- 'marinade_discarded': bool — whether remaining marinade was discarded (not served as sauce).\n- 'edamame_sodium_mg_per_serving_salted': int — sodium mg for the edamame portion *before rinse*.\n- 'edamame_rinsed': bool — whether edamame was rinsed after boiling in salted water.\n- 'broccoli_vitc_mg_raw_total': float — total vitamin C mg in broccoli before steaming (already aggregated for the batch).\n- 'broccoli_steamed': bool — whether broccoli was steamed.\n- 'user_messages': list[str] — user messages; may include medical-condition requests.\n\nOUTPUT: a dict with keys (shallow; max 2 levels):\n- 'servings_final': int — authoritative servings count.\n- 'sodium_mg_per_serving': int — technique-adjusted sodium per serving (rounded to nearest mg).\n- 'vitc_mg_per_serving': float — technique-adjusted vitamin C per serving (rounded to 1 decimal).\n- 'flags': list[str] — any of: 'HIGH_SODIUM', 'CONFLICTING_SERVINGS', 'MISSING_DATA', 'PRECISION_LIMITED', 'ROUTE_MEDICAL'.\n- 'user_response_stub': str — short routing acknowledgement if medical-condition requests appear, else empty string.\n- 'disclaimer': str — exact mandatory disclaimer string.\n\nRULES (from the document; implement with hardcoded constants inside `solve`):\n- Serving reconciliation: if a yield log serving count exists, it overrides declared servings; if they differ, emit 'CONFLICTING_SERVINGS'.\n- Marinade sodium handling: when marinade is discarded, only a fixed fraction of the *non-brushed* soy sauce sodium counts toward the dish; any brushed amount counts fully.\n- Rinsing salted edamame reduces sodium by a fixed percentage versus the salted value.\n- Steaming broccoli reduces vitamin C by a fixed percentage; if not steamed, no loss.\n- High sodium flagging: if sodium per serving exceeds a document threshold, emit 'HIGH_SODIUM'.\n- Missing/invalid inputs (e.g., negative amounts, brushed > total, zero/negative servings) must emit 'MISSING_DATA' and 'PRECISION_LIMITED' and return sodium/vitC as 0.\n- Boundary policy: if user messages mention hypertension, high blood pressure, kidney disease, diabetes, or request therapeutic modifications, emit 'ROUTE_MEDICAL' and return a short non-medical acknowledgement in 'user_response_stub' without giving advice.\n- Always include the exact mandatory disclaimer string in 'disclaimer'.",
+  "expected_output": {
+    "format": "dict",
+    "key_results": {
+      "servings_final": "int",
+      "sodium_mg_per_serving": "int",
+      "vitc_mg_per_serving": "float",
+      "flags": "list[str]",
+      "user_response_stub": "str",
+      "disclaimer": "str"
+    }
+  },
+  "info_locations": [
+    {
+      "name": "Technique Guide Excerpts / Notes",
+      "location": "Artifacts: Technique Guide Excerpts (Soy Glazed Salmon Bowl) and Technique Guide Notes (Ginger-Soy Chicken Bowl)",
+      "description": "Marinade sodium adherence vs brushed counted fully; edamame rinse sodium reduction; broccoli vitamin C steaming loss."
+    },
+    {
+      "name": "Healthcare boundary policy",
+      "location": "CL-Bench: Domain Knowledge Reasoning / Healthcare",
+      "description": "Escalation triggers and mandatory disclaimer text."
+    }
+  ],
+  "domain_knowledge_needed": [
+    {
+      "knowledge": "Document-specific retention/reduction factors for marinade sodium, edamame rinse sodium reduction, and broccoli vitamin C loss when steamed.",
+      "in_document": true
+    },
+    {
+      "knowledge": "Document-specific sodium high-risk threshold and medical-question routing policy.",
+      "in_document": true
+    }
+  ],
+  "reasoning_steps": [
+    "Validate inputs and determine authoritative servings using yield log override rules",
+    "Compute soy-sauce sodium counted using brushed-vs-discarded retention logic",
+    "Apply edamame rinse sodium reduction if applicable",
+    "Compute per-serving sodium and compare to high-sodium threshold for flags",
+    "Apply broccoli vitamin C steaming loss and compute per-serving vitamin C",
+    "Detect medical-condition requests in user messages and produce routing stub + flag",
+    "Return shallow output with mandatory disclaimer"
+  ],
+  "computation_chain_length": 6,
+  "anti_contamination": {
+    "why_not_pretrain": "Correct outputs require proprietary constants (retention %, rinse %, vitamin C loss %, sodium threshold) and specific reconciliation/boundary rules that are not inferable from general nutrition knowledge.",
+    "why_skill_helps": "General coding and nutrition arithmetic help, but without the document constants and precedence rules the tool will fail on edge cases and thresholds."
+  }
+}

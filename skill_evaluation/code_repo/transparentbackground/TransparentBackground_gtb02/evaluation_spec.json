@@ -1,0 +1,26 @@
+{
+  "task_id": "TransparentBackground_gtb02",
+  "evaluation_type": "groundtruth",
+  "output_kind": "image",
+  "task_family": "artifact_transform",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/TransparentBackground_02/gt.jpg",
+  "reference_type": "exact",
+  "reference_strategy": "existing_groundtruth",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "image_open",
+    "image_dimensions",
+    "ssim",
+    "psnr"
+  ],
+  "thresholds": {
+    "ssim": 0.95,
+    "psnr": 30.0
+  },
+  "required_outputs": [
+    "green_screen.jpg"
+  ],
+  "pass_input_dir": false,
+  "notes": "Background replacement with green screen. Ground truth exists at groundtruth/TransparentBackground_02/gt.jpg. Using SSIM and PSNR to verify the green screen background replacement matches the expected output. Image dimensions check ensures output format consistency."
+}

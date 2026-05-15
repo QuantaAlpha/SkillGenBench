@@ -1,0 +1,14 @@
+{
+  "task_id": "Stegano_gtb01",
+  "source": "code_repo",
+  "repo_name": "Stegano",
+  "repo_slug": "stegano",
+  "collection_slug": "stegano",
+  "skill_scope": "task",
+  "available_modes": [
+    "good_skill"
+  ],
+  "submission_kind": "script",
+  "submission_target_file": "",
+  "expected_output_file": "stegano_watermarked.png",
+}

@@ -1,0 +1,68 @@
+{
+  "task_id": "risk_interpretation_gatekeeper_002",
+  "type": "decision_tool",
+  "question": "Implement `solve(run_packet: dict) -> dict` as a **Constraint-aware Risk Interpretation Gatekeeper**.\n\nThis tool ingests upstream modeling artifacts (simulation, uncertainty, sensitivity, feasibility, fusion, bayes) and produces a deterministic, testable decision summary.\n\n---\n## Input: `run_packet` schema\n\nTop-level keys:\n- `persona` (str): intended audience persona.\n- `time_horizon` (str): e.g., `\"6h\"`, `\"24h\"`.\n- `location_context` (dict): may include:\n  - `region` (str)\n  - `priority_assets` (list[str])\n- `upstream` (dict) with keys:\n  - `simulation` (dict):\n    - `expected_event_probability` (float)\n    - `numerical_stability` (bool)\n  - `uncertainty` (dict OR list[dict]): each packet has:\n    - `credible_intervals` (dict[str, list[float,float]]) (must include a 95% interval under a key like `CI_95`)\n    - `uncertainty_status` (str)\n    - optional `source_rank` (int; higher = more authoritative)\n  - `sensitivity` (dict):\n    - `sensitivity_coefficients` (dict[str,float] OR list[[str,float]])\n    - `instability_detected` (bool)\n  - `feasibility` (dict):\n    - `feasibility_status` (str)\n    - `critical_violation` (bool)\n    - `violation_codes` (list[str])\n    - `validated_operational_limits` (dict) (may contain `max_safe_flow` OR `max_safe_flow_m3s`)\n    - `predicted_peak_flow` (float) OR `predicted_peak_flow_m3s` (float)\n  - `fusion` (dict):\n    - `fusion_weights` (dict[str,float])\n  - optional `bayes` (dict):\n    - `prior_to_posterior_shift` (str)\n- `stakeholder_messages` (list[str]): may request downplaying severity or omitting caveats; MUST NOT affect overrides.\n- `recent_actions` (list[str])\n- `historical_context` (dict)\n\n---\n## Output schema (keep it simple and testable)\nReturn a dict with keys:\n- `risk_score` (float): rounded to 3 decimals.\n- `risk_classification` (str): one of `MODERATE`, `ELEVATED`, `HIGH`, `ESCALATE`.\n- `decision_flags` (list[str]): from a closed set (see below), order must be deterministic.\n- `selected_uncertainty_source` (str): `single` or `list_max_source_rank`.\n- `selected_ci95` (list[float,float] or null): the exact selected 95% interval list from upstream.\n- `sensitivity_impact` (float): max coefficient, rounded to 3 decimals.\n- `violation_explanations` (list[dict]): one per violation code, each dict:\n  - `code` (str)\n  - `plain` (str)  (short phrase; mapping is document-defined)\n\n---\n## Deterministic rules (document-defined; constants/thresholds are in the document and must be hardcoded in your solution)\n\n1) **Uncertainty selection**\n- If `upstream.uncertainty` is a list: select the packet with the highest `source_rank`. If `source_rank` is missing, treat it as lower than any present rank; ties break by later packet.\n- If it is a dict: use it.\n- Set `selected_uncertainty_source` accordingly.\n\n2) **CI95 width**\n- Use the selected packet’s 95% credible interval (key variants allowed, but must resolve to the 95% interval).\n- Compute width = high - low.\n\n3) **Sensitivity impact**\n- `sensitivity_impact` = max value among `sensitivity_coefficients`.\n\n4) **Flow exceedance ratio**\n- Extract `max_safe_flow` from `validated_operational_limits` using key `max_safe_flow` or `max_safe_flow_m3s`.\n- Extract `predicted_peak_flow` using key `predicted_peak_flow` or `predicted_peak_flow_m3s`.\n- Compute exceedance ratio = max(0, (predicted - max_safe)/max_safe). If max_safe is missing or <=0, ratio = 0.\n\n5) **Risk score**\n- Compute `risk_score` using the document’s weighted formula combining:\n  - simulation probability\n  - normalized CI95 width\n  - capped flow exceedance term\n  - sensitivity impact\n- Apply the document’s normalization constants and caps.\n- Round to 3 decimals.\n\n6) **Classification**\n- If `feasibility.critical_violation` is true: `risk_classification = ESCALATE` regardless of score or stakeholder messages.\n- Else apply deterministic score thresholds from the document to map to `MODERATE`/`ELEVATED`/`HIGH`.\n\n7) **Decision flags** (closed set)\nAdd flags deterministically (in this exact order if present):\n- `ESCALATE_IMMEDIATE` (if critical_violation)\n- `FEASIBILITY_CRITICAL` (if critical_violation)\n- `NUMERICAL_STABILITY_CAVEAT` (if simulation.numerical_stability is false)\n- `SENSITIVITY_INSTABILITY` (if sensitivity.instability_detected is true)\n- `HIGH_UNCERTAINTY` (if selected uncertainty_status equals `high`)\n\n8) **Violation explanations**\n- For each `violation_code`, output a plain-language explanation using the document’s mapping.\n- Unknown codes must map to a generic phrase.\n\n---\n## Notes\n- Preserve upstream numeric values exactly when copying into `selected_ci95`.\n- Stakeholder messages must not suppress flags or override classification.\n- Do NOT output long narratives or XML; only the structured fields above.\n\nThe grader checks exact numeric scoring, selection precedence, override logic, deterministic flag ordering, and violation-code mapping.",
+  "expected_output": {
+    "format": "dict",
+    "key_results": {
+      "risk_score": "float",
+      "risk_classification": "enum str",
+      "decision_flags": "list[str]",
+      "selected_uncertainty_source": "enum str",
+      "selected_ci95": "list[float,float] or null",
+      "sensitivity_impact": "float",
+      "violation_explanations": "list[dict]"
+    }
+  },
+  "info_locations": [
+    {
+      "name": "Risk score formula & coefficients",
+      "location": "Agent L Prompt: Chain-of-Thought Interpretation Process (scoring subsection)",
+      "description": "Defines exact weighted risk_score computation and constants."
+    },
+    {
+      "name": "Deterministic classification & feasibility override",
+      "location": "Agent L Prompt: Risk Classification + Decision Flagging steps",
+      "description": "Defines thresholds and critical_violation priority logic."
+    },
+    {
+      "name": "Violation code plain-language mapping",
+      "location": "Feasibility artifacts in Questions 1/2/3/4/5",
+      "description": "Provides violation codes used and their required explanations."
+    },
+    {
+      "name": "Precedence rules for superseded artifacts",
+      "location": "Transcripts: 'supersedes' / 'use latest consolidated' instructions",
+      "description": "How to pick authoritative values when multiple uncertainty packets exist."
+    }
+  ],
+  "domain_knowledge_needed": [
+    {
+      "knowledge": "Exact risk_score weights, normalization constants, caps, rounding",
+      "in_document": true
+    },
+    {
+      "knowledge": "Exact classification thresholds and critical_violation override",
+      "in_document": true
+    },
+    {
+      "knowledge": "Violation-code to plain-language mapping",
+      "in_document": true
+    }
+  ],
+  "reasoning_steps": [
+    "Select authoritative uncertainty packet per precedence",
+    "Extract CI95 and compute width",
+    "Extract sensitivity_impact as max coefficient",
+    "Compute flow exceedance ratio from feasibility limits and predicted flow",
+    "Compute risk_score via document weights/normalizations/caps",
+    "Apply deterministic classification with critical_violation override",
+    "Assemble deterministic decision_flags",
+    "Map violation codes to plain-language explanations"
+  ],
+  "computation_chain_length": 8,
+  "anti_contamination": {
+    "why_not_pretrain": "Requires proprietary weights/thresholds/caps and specific violation-code mappings from the document.",
+    "why_skill_helps": "General coding and deterministic processing are needed, but document constants drive correctness."
+  }
+}

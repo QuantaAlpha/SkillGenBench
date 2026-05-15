@@ -1,0 +1,21 @@
+{
+  "task_id": "FunASR_gtb01",
+  "evaluation_type": "groundtruth",
+  "output_kind": "text",
+  "task_family": "extraction",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/FunASR_01/gt.txt",
+  "reference_type": "exact",
+  "reference_strategy": "existing_groundtruth",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "text_nonempty",
+    "normalized_exact_match"
+  ],
+  "thresholds": {},
+  "required_outputs": [
+    "transcription.txt"
+  ],
+  "pass_input_dir": false,
+  "notes": "Speech transcription task using FunASR. Ground truth transcript exists at groundtruth/FunASR_01/gt.txt. Evaluation uses normalized exact match to account for minor formatting differences while ensuring transcription accuracy."
+}

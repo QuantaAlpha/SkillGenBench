@@ -1,0 +1,29 @@
+{
+  "task_id": "DeOldify_gen05",
+  "evaluation_type": "heuristic",
+  "output_kind": "image",
+  "task_family": "artifact_generation",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "image_open",
+    "image_dimensions",
+    "niqe"
+  ],
+  "thresholds": {
+    "width": 3546,
+    "height": 2144,
+    "mode": "RGB",
+    "max_blue_red_diff_in_skin": 10,
+    "max_skin_saturation": 0.4,
+    "niqe_max": 8.0
+  },
+  "required_outputs": [
+    "colorized_portrait.png"
+  ],
+  "pass_input_dir": false,
+  "notes": "Heuristic evaluation for colorization quality focusing on natural skin tones without blue bias. Checks: (1) Valid PNG with exact dimensions 3546×2144 in RGB mode, (2) Skin tone analysis requiring blue channel not to exceed red channel by more than 10 units in detected skin regions, (3) HSV saturation in skin regions below 0.4 to ensure photographic rather than artistic colorization, (4) NIQE score for overall perceptual quality. Skin region detection should focus on human subject areas in the image."
+}

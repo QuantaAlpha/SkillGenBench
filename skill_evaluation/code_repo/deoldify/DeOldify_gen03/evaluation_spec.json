@@ -1,0 +1,29 @@
+{
+  "task_id": "DeOldify_gen03",
+  "evaluation_type": "heuristic",
+  "output_kind": "image",
+  "task_family": "artifact_generation",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "image_open",
+    "image_dimensions",
+    "niqe"
+  ],
+  "thresholds": {
+    "width": 3058,
+    "height": 2408,
+    "channels": 3,
+    "mode": "RGB",
+    "niqe_max": 10.0,
+    "skin_tone_blue_bias_max": 1.15
+  },
+  "required_outputs": [
+    "colorized_portrait.png"
+  ],
+  "pass_input_dir": false,
+  "notes": "Heuristic evaluation verifies: (1) valid PNG file with correct dimensions 3058×2408, (2) RGB mode with 3 channels, (3) no watermark presence via corner/edge region text detection, (4) natural skin tones validated by checking blue channel is not disproportionately elevated (blue/red and blue/green ratios should be < 1.15 in sampled skin regions), (5) perceptual quality via NIQE score. The skin_tone_blue_bias_max threshold ensures minimal blue color bias in portrait skin tones."
+}

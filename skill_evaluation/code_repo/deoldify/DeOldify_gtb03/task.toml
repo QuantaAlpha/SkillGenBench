@@ -1,0 +1,41 @@
+[task]
+task_id = "DeOldify_gtb03"
+source = "code_repo"
+repo_name = "DeOldify"
+repo_slug = "deoldify"
+collection_slug = "deoldify"
+status = "enabled"
+status_reason = ""
+
+[runtime]
+docker_image = "heavy"
+needs_reference_repo = false
+reference_repo_name = ""
+
+[submission]
+kind = "script"
+target_file = ""
+
+[expected]
+output_file = "deoldify_colorized.mp4"
+
+[context]
+input_dir = "context/input"
+docs_dir = "context/docs"
+
+[validation]
+tests_dir = "tests"
+runner = "tests/test.sh"
+expects_ctrf = true
+expects_reward = true
+
+[evaluation]
+type = "heuristic"
+output_kind = "video"
+reference_mode = "single_file"
+reference_relpath = "groundtruth/input/DeOldify_gtb03_input.mp4"
+
+[skill]
+scope = "task"
+default_method = "origin_good_skill"
+skill_supported = true

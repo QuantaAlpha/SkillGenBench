@@ -1,0 +1,52 @@
+{
+  "task_id": "acquisition_request_generator_004",
+  "type": "doc_logic_code",
+  "question": "Implement `solve(input_data)` that acts as an **Acquisition Request Generator with Negotiation Essentials**.\n\nThe tool reviews candidate works and generates repository-compliant `acquisition_requests` and `escalations` when rights are pending/unverified/expired/withdrawn or when permissions cannot be verified. It must also normalize evidence links and required-by dates, and attach provenance basis.\n\nINPUT (dict):\n- `as_of_date`: string (ISO 8601 date, e.g., \"2025-05-14\")\n- `deadline_date`: string (ISO 8601 date) — the exhibition deadline for required-by calculations\n- `works`: list of dicts, each with:\n  - `work_id`: string (stable ID if known; may be missing/empty)\n  - `title`: string\n  - `rights`: dict with keys:\n    - `status`: string (e.g., \"cleared\", \"pending\", \"unknown\", \"expired\", \"withdrawn\", \"education_only\", \"on_site_only\", \"performance_only\", \"excerpt_only\")\n    - `license_type`: optional string (may be missing)\n    - `territory`: optional string\n    - `expiry`: optional string ISO date\n    - `evidence_links`: list of strings (may include unstable links or internal IDs)\n    - `counterparties`: list of strings/emails (may be empty)\n    - `notes`: string\n  - `provenance`: dict with keys:\n    - `catalog_id`: optional string\n    - `source_link`: optional string\n    - `basis_refs`: list of strings (e.g., notice IDs, email thread IDs)\n- `notices`: list of dicts, each with:\n  - `ref_id`: string\n  - `applies_to`: string (work_id or title)\n  - `status`: string (e.g., \"initiated\", \"acquired\", \"withdrawn\", \"correction\")\n  - `terms`: dict (may include `allowed_use`, `license_type`, `territory`, `term`, `expiry`, `counterparty`, `evidence_link`)\n- `contact_directory`: dict mapping string keys (agent/holder names) to contact strings (emails)\n\nOUTPUT (dict):\n- `acquisition_requests`: list of dicts following the repository template fields:\n  - `target_work_or_collection`\n  - `desired_license_type`\n  - `current_status`\n  - `required_by_date`\n  - `provenance_evidence_link`\n  - `notes_for_orchestrator`\n- `escalations`: list of dicts with:\n  - `target`\n  - `reason`\n  - `blocking_issue`\n  - `recommended_next_step`\n  - `evidence`\n- `linkages`: list of dicts linking each generated request to its provenance basis:\n  - `target`\n  - `request_index`\n  - `provenance_basis`\n\nRULES (from the document):\n- Generate acquisition requests when rights are absent, pending, unknown, expired, withdrawn, or otherwise not verified for exhibition use; do not silently approve.\n- Use repository-required negotiation essentials: license type, territory, term/expiry, evidence link, required-by date, and counterparties when available.\n- Prefer authoritative acquisition notices over older/historic sheets; treat contradictory or missing evidence as unverifiable and escalate.\n- If a work lacks a stable identifier or has unstable provenance links, escalate and still generate a request if rights are not verified.\n- Escalate blockers to the Orchestrator when permissions cannot be verified, when rights are withdrawn, or when only limited allowances exist that do not match intended use.\n\nYour implementation must hardcode any document-specific constants and decision thresholds inside `solve()` (not in the question or test inputs).",
+  "expected_output": {
+    "format": "dict",
+    "key_results": {
+      "acquisition_requests": "list",
+      "escalations": "list",
+      "linkages": "list"
+    }
+  },
+  "info_locations": [
+    {
+      "name": "Repository Formatting Expectations / Templates",
+      "location": "Artifact 2 (Q1) + Artifact 5 (Q2) + Artifact 2 (Q6)",
+      "description": "Defines required acquisition_request fields and machine-parseable constraints."
+    },
+    {
+      "name": "Rights + Escalation Policy",
+      "location": "System Context VII + Directive memos (multiple questions)",
+      "description": "Escalate when permissions cannot be verified; do not include unverified rights as cleared."
+    },
+    {
+      "name": "Acquisition Notices Priority",
+      "location": "Artifact 7 (Q1) + Artifact 4 (Q2) + Artifact 5 (Q6) + Artifact 4 (Q4)",
+      "description": "Notices update/override historic sheets; contradictions require escalation."
+    }
+  ],
+  "domain_knowledge_needed": [
+    {
+      "knowledge": "Rights clearance workflow: pending/unknown/expired/withdrawn triggers acquisition request + escalation",
+      "in_document": true
+    },
+    {
+      "knowledge": "Repository schema compliance and stable provenance requirements",
+      "in_document": true
+    }
+  ],
+  "reasoning_steps": [
+    "Resolve effective rights status by reconciling work rights block with applicable acquisition notices (newer overrides older)",
+    "Determine whether exhibition use is verified; if not, decide request vs escalation (or both) based on blocker type",
+    "Infer desired license type from constraints (exhibition vs excerpt-only vs image-only) and notes",
+    "Compute required-by date from deadline policy and urgency rules",
+    "Select best evidence link (stable catalog link > notice evidence > email/thread ID) and attach provenance basis linkage"
+  ],
+  "computation_chain_length": 6,
+  "anti_contamination": {
+    "why_not_pretrain": "Correct behavior depends on document-specific precedence rules (notices override historic sheets), schema field requirements, and escalation triggers that are unique to this benchmark document.",
+    "why_skill_helps": "Requires implementing a deterministic workflow engine: reconcile conflicting sources, generate structured negotiation requests, and emit escalations with traceable evidence."
+  }
+}

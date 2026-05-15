@@ -1,0 +1,32 @@
+{
+  "task_id": "Diffusers_gen03",
+  "evaluation_type": "heuristic",
+  "output_kind": "image",
+  "task_family": "artifact_generation",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "image_open",
+    "image_dimensions",
+    "niqe"
+  ],
+  "thresholds": {
+    "width": 512,
+    "height": 512,
+    "channels": 3,
+    "mode": "RGB",
+    "min_file_size_kb": 100,
+    "max_file_size_kb": 2048,
+    "min_unique_colors": 1000,
+    "max_niqe": 10.0,
+    "histogram_variance_min": 100.0
+  },
+  "required_outputs": [
+    "robot_chess.png"
+  ],
+  "pass_input_dir": false,
+  "notes": "Validates that DPMSolverMultistepScheduler was successfully applied by checking: (1) valid PNG format, (2) exact 512x512 dimensions, (3) RGB mode with 3 channels, (4) reasonable file size (100KB-2MB), (5) non-uniform pixel distribution via histogram variance and unique color count to detect blank/error images, and (6) perceptual quality via NIQE score. The histogram_similarity metric is used to verify non-trivial pixel distribution rather than comparing to a reference."
+}

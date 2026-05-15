@@ -1,0 +1,12 @@
+{
+  "task_id": "gatekeeper_minireport_003",
+  "source": "domain_knowledge_doc",
+  "repo_name": "Rule_System_Application_Technical_Standards_2",
+  "repo_slug": "rule-system-application-technical-standards-2",
+  "collection_slug": "clbench_Rule_System_Application_Technical_Standards_2",
+  "skill_scope": "task",
+  "skill_supported": true,
+  "submission_kind": "agent_output",
+  "submission_target_file": "agent_output.py",
+  "expected_output_file": "",
+}

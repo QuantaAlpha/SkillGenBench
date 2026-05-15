@@ -1,0 +1,30 @@
+{
+  "task_id": "Kokoro_gen01",
+  "evaluation_type": "heuristic",
+  "output_kind": "audio",
+  "task_family": "artifact_generation",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "audio_open",
+    "sample_rate",
+    "duration_range"
+  ],
+  "thresholds": {
+    "sample_rate": 24000,
+    "min_duration_seconds": 5.0,
+    "max_duration_seconds": 120.0,
+    "min_rms_db": -60.0,
+    "channels": 1,
+    "duration_stretch_factor_min": 1.15,
+    "duration_stretch_factor_max": 1.35
+  },
+  "required_outputs": [
+    "medical_imaging_male_0p8x.wav"
+  ],
+  "pass_input_dir": false,
+  "notes": "Validates that output is a mono WAV at exactly 24000 Hz with non-silent audio. The duration_stretch_factor thresholds (1.15-1.35x relative to un-slowed synthesis) verify true time-stretching to 0.8x speed rather than sample-rate manipulation. Expected stretch is ~1.25x (1/0.8), with tolerance for synthesis variance. Loudness check ensures non-silent speech content. The evaluator should synthesize a reference at normal speed internally to compute the duration ratio."
+}

@@ -1,0 +1,14 @@
+{
+  "task_id": "NeuroKit_gen01",
+  "source": "code_repo",
+  "repo_name": "NeuroKit",
+  "repo_slug": "neurokit",
+  "collection_slug": "neurokit",
+  "skill_scope": "task",
+  "available_modes": [
+    "good_skill"
+  ],
+  "submission_kind": "script",
+  "submission_target_file": "",
+  "expected_output_file": "ecg_clean_with_rpeaks.png",
+}

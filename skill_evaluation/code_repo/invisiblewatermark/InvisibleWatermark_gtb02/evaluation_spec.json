@@ -1,0 +1,20 @@
+{
+  "task_id": "InvisibleWatermark_gtb02",
+  "evaluation_type": "groundtruth",
+  "output_kind": "text",
+  "task_family": "extraction",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/InvisibleWatermark_02/gt.txt",
+  "reference_type": "exact",
+  "reference_strategy": "existing_groundtruth",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "normalized_exact_match"
+  ],
+  "thresholds": {},
+  "required_outputs": [
+    "decoded_watermark.txt"
+  ],
+  "pass_input_dir": false,
+  "notes": "Decoding a 4-character watermark from an image using InvisibleWatermark library. Ground truth file contains the exact expected watermark text."
+}

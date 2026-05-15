@@ -1,0 +1,28 @@
+{
+  "task_id": "Crawl4AI_gen02",
+  "evaluation_type": "heuristic",
+  "output_kind": "image",
+  "task_family": "artifact_transform",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "image_open",
+    "image_dimensions",
+    "niqe"
+  ],
+  "thresholds": {
+    "min_width": 1920,
+    "max_width": 1920,
+    "min_height": 1500,
+    "min_file_size_kb": 200,
+    "max_niqe": 100
+  },
+  "required_outputs": [
+    "machine_learning_screenshot.png"
+  ],
+  "pass_input_dir": false,
+  "notes": "Heuristic evaluation verifies: (1) PNG file exists and is valid, (2) width is exactly 1920px as specified, (3) height exceeds 1500px to confirm full-page capture beyond viewport, (4) file size is substantial (200KB+) indicating complete render, (5) NIQE quality check ensures non-blank/non-error image. No reference needed as output varies based on HTML rendering engine and timing."
+}

@@ -1,0 +1,26 @@
+{
+  "task_id": "Crawl4AI_gen03",
+  "evaluation_type": "heuristic",
+  "output_kind": "text",
+  "task_family": "extraction",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "text_nonempty",
+    "regex_constraints"
+  ],
+  "thresholds": {
+    "min_heading_count": 3,
+    "min_paragraph_count": 5,
+    "min_citation_count": 2,
+    "max_navigation_phrases": 0
+  },
+  "required_outputs": [
+    "article_content.md"
+  ],
+  "pass_input_dir": false,
+  "notes": "Heuristic evaluation checks: (1) Valid markdown with ATX-style headings (^#{1,6}\\s+); (2) Absence of Wikipedia navigation patterns (Contents, Languages, Main page, Talk, Edit, footer text); (3) Presence of main article content markers; (4) Preserved citation anchor links in markdown format [text](#cite_note-...); (5) Logical heading hierarchy without gaps. Thresholds ensure minimum content quality while navigation phrase count must be zero to confirm proper filtering."
+}

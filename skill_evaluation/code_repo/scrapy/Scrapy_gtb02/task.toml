@@ -1,0 +1,42 @@
+[task]
+task_id = "Scrapy_gtb02"
+source = "code_repo"
+repo_name = "Scrapy"
+repo_slug = "scrapy"
+collection_slug = "scrapy"
+status = "enabled"
+status_reason = ""
+
+[runtime]
+docker_image = "light"
+needs_reference_repo = false
+reference_repo_name = ""
+
+[submission]
+kind = "script"
+target_file = ""
+
+[expected]
+output_file = "humor_quotes.csv"
+
+[context]
+input_dir = "context/input"
+docs_dir = "context/docs"
+groundtruth_dir = "context/groundtruth"
+
+[validation]
+tests_dir = "tests"
+runner = "tests/test.sh"
+expects_ctrf = true
+expects_reward = true
+
+[evaluation]
+type = "groundtruth"
+output_kind = "csv"
+reference_mode = "single_file"
+reference_relpath = "groundtruth/Scrapy_02/gt.csv"
+
+[skill]
+scope = "task"
+default_method = "origin_good_skill"
+skill_supported = true

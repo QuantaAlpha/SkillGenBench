@@ -1,0 +1,6 @@
+[source]
+source = "code_repo"
+repo_name = "TransparentBackground"
+repo_slug = "transparentbackground"
+collection_slug = "transparentbackground"
+skill_scope = "task"

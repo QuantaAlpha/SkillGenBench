@@ -1,0 +1,23 @@
+{
+  "task_id": "VideoPose3D_gtb01",
+  "evaluation_type": "reference",
+  "output_kind": "binary",
+  "task_family": "structured_generation",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/VideoPose3D_gtb01/pose3d_reference.npz",
+  "reference_type": "npz",
+  "reference_strategy": "3d_pose_comparison",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "file_exists"
+  ],
+  "thresholds": {
+    "mpjpe_max_mm": 50.0,
+    "pck_min_threshold_150mm": 0.85
+  },
+  "required_outputs": [
+    "pose3d_output.npz"
+  ],
+  "pass_input_dir": false,
+  "notes": "VideoPose3D generates 3D human pose estimates from 2D keypoints. Evaluation compares the generated 3D poses against a reference using Mean Per Joint Position Error (MPJPE) and Percentage of Correct Keypoints (PCK). The reference file contains ground truth or validated 3D pose data. MPJPE threshold of 50mm and PCK@150mm threshold of 0.85 are standard metrics for 3D pose estimation tasks."
+}

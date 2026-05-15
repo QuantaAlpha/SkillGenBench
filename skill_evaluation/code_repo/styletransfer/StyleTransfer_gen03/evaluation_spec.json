@@ -1,0 +1,26 @@
+{
+  "task_id": "StyleTransfer_gen03",
+  "evaluation_type": "reference",
+  "output_kind": "image",
+  "task_family": "artifact_transform",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/StyleTransfer_gen03/content_stylized_style_init-content.png",
+  "reference_type": "image",
+  "reference_strategy": "deterministic_style_transfer_reference",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "image_open",
+    "ssim",
+    "psnr"
+  ],
+  "thresholds": {
+    "ssim_min": 0.85,
+    "lpips_max": 0.15,
+    "niqe_max": 8.0
+  },
+  "required_outputs": [
+    "data/output-images/content_stylized_style_init-content.png"
+  ],
+  "pass_input_dir": false,
+  "notes": "Neural style transfer with content initialization should produce deterministic outputs given fixed inputs, random seeds, and hyperparameters. Reference image captures expected content-layout preservation. SSIM and LPIPS verify structural and perceptual similarity to reference. NIQE provides no-reference quality check. Image dimensions must match reference."
+}

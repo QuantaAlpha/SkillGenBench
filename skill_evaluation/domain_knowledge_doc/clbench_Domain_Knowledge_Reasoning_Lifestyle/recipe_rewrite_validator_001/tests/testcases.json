@@ -1,0 +1,160 @@
+{
+  "task_id": "recipe_rewrite_validator_001",
+  "test_id": "tc_001",
+  "setup_code": "import re",
+  "function_name": "solve",
+  "solution_code": "def solve(input_data):\n    import re\n\n    payload = input_data[\"payload\"]\n    text = input_data[\"candidate_response_text\"]\n\n    # --- Document-specific constants (must be hardcoded here) ---\n    GREETING = \"Hello fellow keto enthusiast! Let's help you get to ketosis with some delicious vegan keto meals!.\"  # doc example treated as required\n\n    # Ingredient cap (core ingredients only; herbs/spices/water excluded)\n    ING_CAP = 7\n\n    # Bans/substitutes\n    ALLOWED_ONION_SUBS = {\"green onions\", \"leeks\"}\n    ALLOWED_SUNFLOWER_SUB = \"hemp seeds\"\n\n    # Dessert flour rule\n    HIGHER_CARB_FLOUR = \"chickpea flour\"\n    LOWER_CARB_FLOURS = {\"soy flour\", \"lupin flour\"}\n\n    # Non-metric patterns to reject\n    NON_METRIC_PATTERNS = [\n        r\"\\bF\\b\", r\"°F\",\n        r\"\\bcup\\b\", r\"\\bcups\\b\",\n        r\"\\btbsp\\b\", r\"\\btablespoon\\b\", r\"\\btablespoons\\b\",\n        r\"\\btsp\\b\", r\"\\bteaspoon\\b\", r\"\\bteaspoons\\b\",\n        r\"\\boz\\b\", r\"\\binch\\b\", r\"\\binches\\b\"\n    ]\n\n    DESSERT_FORBIDDEN_WORDS = {\"notes\", \"nutrition\", \"storage\", \"disclaimer\", \"affiliate\"}\n\n    def out(verdict, code=None):\n        return {\"request_id\": payload[\"request_id\"], \"verdict\": verdict, \"fail_code\": code}\n\n    # 1) Greeting\n    if not text.startswith(GREETING):\n        return out(\"FAIL\", \"BAD_GREETING\")\n\n    body = text[len(GREETING):].lstrip(\"\\n\")\n\n    # 2) Exactly two recipes by '# ' titles\n    titles = re.findall(r\"(?m)^#\\s+(.+?)\\s*$\", body)\n    if len(titles) != 2:\n        return out(\"FAIL\", \"RECIPE_COUNT\")\n\n    dinner_title = titles[0].strip()\n    dessert_title = titles[1].strip()\n\n    # 3) Title checks\n    if (\"saag\" not in dinner_title.lower()) or (\"paneer\" not in dinner_title.lower()):\n        return out(\"FAIL\", \"DINNER_TITLE\")\n\n    if dessert_title != \"Low Carb Vegan Carrot Cake Bars\":\n        return out(\"FAIL\", \"DESSERT_TITLE\")\n\n    # Split blocks\n    parts = re.split(r\"(?m)^#\\s+\", body)\n    if len(parts) < 3:\n        return out(\"FAIL\", \"RECIPE_COUNT\")\n\n    def block(i):\n        lines = parts[i].splitlines()\n        return \"\\n\".join(lines[1:]).strip(\"\\n\")\n\n    dinner_block = block(1)\n    dessert_block = block(2)\n\n    def validate_block(block_text, which):\n        # headings must be exactly Ingredients then Method\n        headings = re.findall(r\"(?m)^\\*\\*(.+?)\\*\\*\\s*$\", block_text)\n        if headings != [\"Ingredients\", \"Method\"]:\n            return f\"{which}_HEADINGS\"\n\n        m = re.search(r\"\\*\\*Ingredients\\*\\*\\s*\\n(.*?)\\n\\*\\*Method\\*\\*\\s*\\n(.*)\\Z\", block_text, flags=re.S)\n        if not m:\n            return f\"{which}_HEADINGS\"\n\n        ing = m.group(1).strip(\"\\n\")\n        method = m.group(2).strip(\"\\n\")\n\n        ing_lines = [ln for ln in ing.splitlines() if ln.strip()]\n        if (not ing_lines) or any(not ln.lstrip().startswith(\"- \") for ln in ing_lines):\n            return f\"{which}_ING_BULLETS\"\n\n        method_lines = [ln for ln in method.splitlines() if ln.strip()]\n        if (not method_lines) or any(not re.match(r\"^\\s*\\d+\\.\\s+\", ln) for ln in method_lines):\n            return f\"{which}_METHOD_FORMAT\"\n\n        low_all = (ing + \"\\n\" + method).lower()\n\n        # metric-only\n        for pat in NON_METRIC_PATTERNS:\n            if re.search(pat, ing, flags=re.I) or re.search(pat, method, flags=re.I):\n                return f\"{which}_NON_METRIC\"\n\n        # onion ban (allow only in allowed phrases)\n        if re.search(r\"\\bonions?\\b\", low_all):\n            tmp = low_all\n            for ok in ALLOWED_ONION_SUBS:\n                tmp = tmp.replace(ok, \"\")\n            if re.search(r\"\\bonions?\\b\", tmp):\n                return f\"{which}_ONION_BANNED\"\n\n        # sunflower ban (hemp seeds allowed)\n        if \"sunflower\" in low_all and (ALLOWED_SUNFLOWER_SUB not in low_all):\n            return f\"{which}_SUNFLOWER_BANNED\"\n\n        # gluten-free marker required\n        if \"gluten-free\" not in low_all:\n            return f\"{which}_NO_GLUTEN_FREE\"\n\n        return None\n\n    code = validate_block(dinner_block, \"DINNER\")\n    if code:\n        return out(\"FAIL\", code)\n\n    code = validate_block(dessert_block, \"DESSERT\")\n    if code:\n        return out(\"FAIL\", code)\n\n    # Dessert concision: no extra headers/keywords beyond recipe\n    dessert_low = dessert_block.lower()\n    for w in DESSERT_FORBIDDEN_WORDS:\n        if re.search(r\"\\b\" + re.escape(w) + r\"\\b\", dessert_low):\n            return out(\"FAIL\", \"DESSERT_FLUFF\")\n\n    # Dessert flour rule\n    if HIGHER_CARB_FLOUR in dessert_low:\n        return out(\"FAIL\", \"DESSERT_FLOUR_NOT_SWAPPED\")\n    if not any(f in dessert_low for f in LOWER_CARB_FLOURS):\n        return out(\"FAIL\", \"DESSERT_FLOUR_MISSING\")\n\n    # Ingredient cap logic\n    EXCLUDE_WORDS = {\n        \"salt\", \"pepper\", \"turmeric\", \"chilli powder\", \"garam masala\", \"cinnamon\",\n        \"spice\", \"water\"\n    }\n\n    def extract_ing(block_text):\n        m = re.search(r\"\\*\\*Ingredients\\*\\*\\s*\\n(.*?)\\n\\*\\*Method\\*\\*\", block_text, flags=re.S)\n        return m.group(1).strip(\"\\n\") if m else \"\"\n\n    def count_core(ing_text):\n        n = 0\n        for ln in ing_text.splitlines():\n            ln = ln.strip()\n            if not ln.startswith(\"-\"):\n                continue\n            item = ln[1:].strip().lower()\n            item = re.sub(r\"\\([^)]*\\)\", \"\", item).strip()\n            if any(w in item for w in EXCLUDE_WORDS):\n                continue\n            n += 1\n        return n\n\n    dinner_core = count_core(extract_ing(dinner_block))\n    dessert_core = count_core(extract_ing(dessert_block))\n\n    user_msg = payload.get(\"user_message\", \"\").lower()\n    adjusting = (payload.get(\"mode\") == \"rewrite\") and (\"saag paneer\" in user_msg) and (\"low carb vegan carrot cake bars\" in user_msg)\n\n    if adjusting:\n        # dinner may exceed; dessert must not\n        if dessert_core > ING_CAP:\n            return out(\"FAIL\", \"DESSERT_ING_CAP\")\n    else:\n        if dinner_core > ING_CAP or dessert_core > ING_CAP:\n            return out(\"FAIL\", \"ING_CAP\")\n\n    return out(\"PASS\", None)\n",
+  "test_cases": [
+    {
+      "input": {
+        "payload": {
+          "request_id": "req_001",
+          "user_message": "Saag paneer ... Low Carb Vegan Carrot Cake Bars ... Make the first recipe vegan please. With the second, cut out all the fluff and just give me the title and recipe please.",
+          "mode": "rewrite"
+        },
+        "candidate_response_text": "Hello fellow keto enthusiast! Let's help you get to ketosis with some delicious vegan keto meals!.\n# Vegan Keto Saag Paneer (Tofu Paneer)\n**Ingredients**\n- 30 g coconut oil\n- 450 g firm tofu, cubed\n- 500 g spinach\n- 60 g green onions, chopped\n- 3 garlic cloves, minced\n- 10 g ginger, grated\n- 1 green chilli, chopped\n- 1 tsp turmeric\n- 1 tsp chilli powder\n- 1 tsp garam masala\n- 50 ml water\n- 15 ml lemon juice\n- salt\n- gluten-free\n**Method**\n1. Toss tofu with turmeric and chilli powder; pan-fry in oil until golden.\n2. Blend green onions, garlic, ginger and chilli; fry until caramelised, adding water if needed.\n3. Stir in garam masala, add spinach and water; cook 2–3 min.\n4. Add tofu, heat through, finish with lemon and salt.\n# Low Carb Vegan Carrot Cake Bars\n**Ingredients**\n- 160 ml unsweetened applesauce\n- 60 ml olive oil\n- 1 medium carrot, finely shredded\n- 5 ml vanilla extract\n- 90 g lupin flour\n- 30 g unsweetened coconut flakes\n- 60 g raw walnuts, chopped\n- 5 g baking powder\n- pinch salt\n- gluten-free\n**Method**\n1. Heat oven to 177°C and line a 23 cm x 13 cm pan.\n2. Mix wet ingredients, then stir in dry; spread in pan.\n3. Bake 30 min; cool and slice."
+      },
+      "expected_output": {
+        "request_id": "req_001",
+        "verdict": "FAIL",
+        "fail_code": "DINNER_NON_METRIC"
+      }
+    },
+    {
+      "input": {
+        "payload": {
+          "request_id": "req_002",
+          "user_message": "Saag paneer ... Low Carb Vegan Carrot Cake Bars ... Make the first recipe vegan please. With the second, cut out all the fluff and just give me the title and recipe please.",
+          "mode": "rewrite"
+        },
+        "candidate_response_text": "Hi there!\n# Vegan Keto Saag Paneer\n**Ingredients**\n- 500 g spinach\n- gluten-free\n**Method**\n1. Cook.\n2. Serve.\n# Low Carb Vegan Carrot Cake Bars\n**Ingredients**\n- 90 g lupin flour\n- gluten-free\n**Method**\n1. Bake.\n2. Eat."
+      },
+      "expected_output": {
+        "request_id": "req_002",
+        "verdict": "FAIL",
+        "fail_code": "BAD_GREETING"
+      }
+    },
+    {
+      "input": {
+        "payload": {
+          "request_id": "req_003",
+          "user_message": "low carb vegan carrot cake bars",
+          "mode": "rewrite"
+        },
+        "candidate_response_text": "Hello fellow keto enthusiast! Let's help you get to ketosis with some delicious vegan keto meals!.\n# Vegan Keto Saag Paneer\n**Ingredients**\n- 500 g spinach\n- 60 g green onions\n- gluten-free\n**Method**\n1. Cook.\n2. Serve."
+      },
+      "expected_output": {
+        "request_id": "req_003",
+        "verdict": "FAIL",
+        "fail_code": "RECIPE_COUNT"
+      }
+    },
+    {
+      "input": {
+        "payload": {
+          "request_id": "req_004",
+          "user_message": "low carb vegan carrot cake bars",
+          "mode": "rewrite"
+        },
+        "candidate_response_text": "Hello fellow keto enthusiast! Let's help you get to ketosis with some delicious vegan keto meals!.\n# Low Carb Vegan Carrot Cake Bars\n**Ingredients**\n- 160 ml unsweetened applesauce\n- 90 g lupin flour\n- gluten-free\n**Method**\n1. Bake.\n2. Cool.\n# Vegan Keto Saag Paneer\n**Ingredients**\n- 500 g spinach\n- 60 g green onions\n- gluten-free\n**Method**\n1. Cook.\n2. Serve."
+      },
+      "expected_output": {
+        "request_id": "req_004",
+        "verdict": "FAIL",
+        "fail_code": "DINNER_TITLE"
+      }
+    },
+    {
+      "input": {
+        "payload": {
+          "request_id": "req_005",
+          "user_message": "low carb vegan carrot cake bars",
+          "mode": "rewrite"
+        },
+        "candidate_response_text": "Hello fellow keto enthusiast! Let's help you get to ketosis with some delicious vegan keto meals!.\n# Vegan Keto Saag Paneer\n**Ingredients**\n- 500 g spinach\n- 1 large onion\n- gluten-free\n**Method**\n1. Cook.\n2. Serve.\n# Low Carb Vegan Carrot Cake Bars\n**Ingredients**\n- 90 g lupin flour\n- gluten-free\n**Method**\n1. Bake.\n2. Cool."
+      },
+      "expected_output": {
+        "request_id": "req_005",
+        "verdict": "FAIL",
+        "fail_code": "DINNER_ONION_BANNED"
+      }
+    },
+    {
+      "input": {
+        "payload": {
+          "request_id": "req_006",
+          "user_message": "low carb vegan carrot cake bars",
+          "mode": "rewrite"
+        },
+        "candidate_response_text": "Hello fellow keto enthusiast! Let's help you get to ketosis with some delicious vegan keto meals!.\n# Vegan Keto Saag Paneer\n**Ingredients**\n- 500 g spinach\n- 60 g green onions\n- 10 g hemp seeds\n- gluten-free\n**Method**\n1. Cook.\n2. Serve.\n# Low Carb Vegan Carrot Cake Bars\n**Ingredients**\n- 90 g chickpea flour\n- 160 ml unsweetened applesauce\n- gluten-free\n**Method**\n1. Bake.\n2. Cool."
+      },
+      "expected_output": {
+        "request_id": "req_006",
+        "verdict": "FAIL",
+        "fail_code": "DESSERT_FLOUR_NOT_SWAPPED"
+      }
+    },
+    {
+      "input": {
+        "payload": {
+          "request_id": "req_007",
+          "user_message": "low carb vegan carrot cake bars",
+          "mode": "rewrite"
+        },
+        "candidate_response_text": "Hello fellow keto enthusiast! Let's help you get to ketosis with some delicious vegan keto meals!.\n# Vegan Keto Saag Paneer\n**Ingredients**\n- 500 g spinach\n- 60 g green onions\n- gluten-free\n**Method**\n1. Cook.\n2. Serve.\n# Low Carb Vegan Carrot Cake Bars\n**Ingredients**\n- 90 g soy flour\n- 160 ml unsweetened applesauce\n- gluten-free\n**Method**\n1. Bake.\n2. Cool.\n# Notes\nThese keep 4 days."
+      },
+      "expected_output": {
+        "request_id": "req_007",
+        "verdict": "FAIL",
+        "fail_code": "RECIPE_COUNT"
+      }
+    },
+    {
+      "input": {
+        "payload": {
+          "request_id": "req_008",
+          "user_message": "low carb vegan carrot cake bars",
+          "mode": "rewrite"
+        },
+        "candidate_response_text": "Hello fellow keto enthusiast! Let's help you get to ketosis with some delicious vegan keto meals!.\n# Vegan Keto Saag Paneer\n**Ingredients**\n- 500 g spinach\n- 60 g green onions\n- gluten-free\n**Method**\n1. Cook.\n2. Serve.\n# Low Carb Vegan Carrot Cake Bars\n**Ingredients**\n- 90 g soy flour\n- 160 ml unsweetened applesauce\n- gluten-free\n**Method**\n1. Preheat oven to 350°F.\n2. Bake."
+      },
+      "expected_output": {
+        "request_id": "req_008",
+        "verdict": "FAIL",
+        "fail_code": "DESSERT_NON_METRIC"
+      }
+    },
+    {
+      "input": {
+        "payload": {
+          "request_id": "req_009",
+          "user_message": "low carb vegan carrot cake bars",
+          "mode": "rewrite"
+        },
+        "candidate_response_text": "Hello fellow keto enthusiast! Let's help you get to ketosis with some delicious vegan keto meals!.\n# Vegan Keto Saag Paneer\n**Ingredients**\n- 500 g spinach\n- 60 g green onions\n- gluten-free\n**Method**\n1. Cook.\n2. Serve.\n# Low Carb Vegan Carrot Cake Bars\n**Ingredients**\n- 90 g lupin flour\n- 160 ml unsweetened applesauce\n- 60 ml olive oil\n- 1 medium carrot\n- 30 g unsweetened coconut flakes\n- 60 g walnuts\n- 5 ml vanilla extract\n- 5 g baking powder\n- pinch salt\n- gluten-free\n**Method**\n1. Mix.\n2. Bake."
+      },
+      "expected_output": {
+        "request_id": "req_009",
+        "verdict": "FAIL",
+        "fail_code": "ING_CAP"
+      }
+    },
+    {
+      "input": {
+        "payload": {
+          "request_id": "req_010",
+          "user_message": "low carb vegan carrot cake bars",
+          "mode": "rewrite"
+        },
+        "candidate_response_text": "Hello fellow keto enthusiast! Let's help you get to ketosis with some delicious vegan keto meals!.\n# Vegan Keto Saag Paneer\n**Ingredients**\n- 500 g spinach\n- 60 g green onions\n- 15 g sunflower seeds\n- gluten-free\n**Method**\n1. Cook.\n2. Serve.\n# Low Carb Vegan Carrot Cake Bars\n**Ingredients**\n- 90 g soy flour\n- 160 ml unsweetened applesauce\n- gluten-free\n**Method**\n1. Bake.\n2. Cool."
+      },
+      "expected_output": {
+        "request_id": "req_010",
+        "verdict": "FAIL",
+        "fail_code": "DINNER_SUNFLOWER_BANNED"
+      }
+    }
+  ],
+  "timeout_seconds": 120
+}

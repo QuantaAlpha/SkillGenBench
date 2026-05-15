@@ -1,0 +1,14 @@
+{
+  "task_id": "PyPDF2_gtb03",
+  "source": "code_repo",
+  "repo_name": "PyPDF2",
+  "repo_slug": "pypdf2",
+  "collection_slug": "pypdf2",
+  "skill_scope": "task",
+  "available_modes": [
+    "good_skill"
+  ],
+  "submission_kind": "script",
+  "submission_target_file": "",
+  "expected_output_file": "pdf_metadata.json",
+}

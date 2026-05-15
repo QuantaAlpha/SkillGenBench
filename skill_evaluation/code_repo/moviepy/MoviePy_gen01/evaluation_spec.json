@@ -1,0 +1,31 @@
+{
+  "task_id": "MoviePy_gen01",
+  "evaluation_type": "heuristic",
+  "output_kind": "video",
+  "task_family": "artifact_transform",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "video_open",
+    "temporal_consistency",
+    "colorfulness"
+  ],
+  "thresholds": {
+    "width": 640,
+    "height": 480,
+    "codec": "h264",
+    "content_height": 360,
+    "top_padding": 60,
+    "bottom_padding": 60,
+    "horizontal_padding": 0,
+    "letterbox_threshold": 10
+  },
+  "required_outputs": [
+    "resized_output.mp4"
+  ],
+  "pass_input_dir": false,
+  "notes": "Heuristic evaluation verifies exact 640x480 dimensions, H.264 codec, and proper letterboxing for 16:9 content in 4:3 frame. Content should be 640x360 centered with 60px black bars top and bottom. Metrics check video validity, dimensions, codec, aspect ratio preservation via letterbox detection, and temporal consistency."
+}

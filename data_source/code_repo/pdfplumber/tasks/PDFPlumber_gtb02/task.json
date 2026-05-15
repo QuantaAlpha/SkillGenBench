@@ -1,0 +1,14 @@
+{
+  "task_id": "PDFPlumber_gtb02",
+  "source": "code_repo",
+  "repo_name": "PDFPlumber",
+  "repo_slug": "pdfplumber",
+  "collection_slug": "pdfplumber",
+  "skill_scope": "task",
+  "available_modes": [
+    "good_skill"
+  ],
+  "submission_kind": "script",
+  "submission_target_file": "",
+  "expected_output_file": "pdf_tables.csv",
+}

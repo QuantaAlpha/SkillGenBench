@@ -1,0 +1,30 @@
+{
+  "task_id": "Librosa_gen02",
+  "evaluation_type": "heuristic",
+  "output_kind": "audio",
+  "task_family": "artifact_transform",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/input_audio.wav",
+  "reference_type": "input_file",
+  "reference_strategy": "compare_against_input",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "audio_open",
+    "sample_rate",
+    "duration_range"
+  ],
+  "thresholds": {
+    "sample_rate": 22050,
+    "duration_tolerance_seconds": 0.01,
+    "min_rms_energy": 0.001,
+    "pitch_shift_semitones": 3,
+    "pitch_shift_tolerance_percent": 5,
+    "min_temporal_correlation": 0.7,
+    "max_silence_ratio": 0.05
+  },
+  "required_outputs": [
+    "pitch_shifted.wav"
+  ],
+  "pass_input_dir": false,
+  "notes": "Heuristic evaluation validates: (1) WAV format at 22050 Hz, (2) duration matches input within 0.01s, (3) non-silent audio (RMS > 0.001), (4) FFT analysis confirms 3-semitone upward shift (2^(3/12) ≈ 1.189 frequency ratio) within ±5% tolerance, (5) temporal envelope correlation > 0.7 with input confirms duration preservation, (6) no extended silence padding at boundaries. The pitch_shift_validation metric performs spectral analysis to verify frequency content shifted by the correct ratio without time stretching. The reference input file is needed to compute duration match, spectral shift ratio, and temporal correlation."
+}

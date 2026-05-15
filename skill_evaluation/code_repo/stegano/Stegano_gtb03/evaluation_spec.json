@@ -1,0 +1,26 @@
+{
+  "task_id": "Stegano_gtb03",
+  "evaluation_type": "reference",
+  "output_kind": "image",
+  "task_family": "artifact_transform",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/Stegano_03/gt.png",
+  "reference_type": "reference",
+  "reference_strategy": "existing_groundtruth",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "image_open",
+    "ssim",
+    "psnr"
+  ],
+  "thresholds": {
+    "watermark": "hidden_text",
+    "ssim_min": 0.95,
+    "psnr_min": 30.0
+  },
+  "required_outputs": [
+    "stegano_hidden.png"
+  ],
+  "pass_input_dir": false,
+  "notes": "Steganography task embedding hidden text into an image. The primary validation is decoded_payload_match to verify the hidden message can be extracted. Visual similarity metrics (SSIM/PSNR) ensure the carrier image is not significantly altered. Reference image serves as a comparison baseline but is not exact ground truth since steganography implementations may vary slightly."
+}

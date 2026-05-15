@@ -1,0 +1,21 @@
+{
+  "task_id": "Trafilatura_gtb03",
+  "evaluation_type": "groundtruth",
+  "output_kind": "text",
+  "task_family": "extraction",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/Trafilatura_03/gt.txt",
+  "reference_type": "exact",
+  "reference_strategy": "existing_groundtruth",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "normalized_exact_match",
+    "text_nonempty"
+  ],
+  "thresholds": {},
+  "required_outputs": [
+    "metadata.txt"
+  ],
+  "pass_input_dir": false,
+  "notes": "Task extracts metadata (title, author, date, url) from a URL using Trafilatura. Output format is key: value pairs. Ground truth file exists at groundtruth/Trafilatura_03/gt.txt for exact comparison."
+}

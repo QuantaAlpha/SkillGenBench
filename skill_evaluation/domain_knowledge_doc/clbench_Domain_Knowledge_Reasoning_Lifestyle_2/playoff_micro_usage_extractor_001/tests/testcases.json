@@ -1,0 +1,356 @@
+{
+  "task_id": "playoff_micro_usage_extractor_001",
+  "test_id": "tc_001",
+  "setup_code": "import math\nimport numpy as np\nimport re",
+  "function_name": "solve",
+  "solution_code": "def solve(payload):\n    import re\n\n    query_type = payload.get('query_type')\n    dataset = payload.get('dataset', '')\n    constraints = payload.get('constraints', {}) or {}\n\n    # --- Document-specific wrapper constants (System Context, chunk 1/9) ---\n    OPENING = \"Thanks for your question!\"\n    FALLBACK = \"Sad day, O sad, sad day! I don't know what to say!\"\n    ENDING = \"Ask again anytime for another great answer from me, your local sports expert.\"\n\n    # --- Document-specific supported query types (Question 3, chunk 7/9) ---\n    SUPPORTED = {\n        \"fewest_playoff_minutes_3\": 3\n    }\n\n    # If query type not supported by the document, return fallback mode.\n    if query_type not in SUPPORTED:\n        return {\n            'result': {'players': [], 'notes': []},\n            'message': f\"{OPENING} {FALLBACK}\"\n        }\n\n    bottom_n = SUPPORTED[query_type]\n\n    # --- Parse playoff stats table (Playoffs section, chunks 3/9/6/9/9/9) ---\n    # Document minutes computation uses exactly two fields: GP and MPG, combined as GP * MPG.\n    # Participation criterion: player appears in the Playoffs table with GP >= 1.\n    playoff_block_match = re.search(r\"Playoffs\\s*\\nDenver Nuggets statistics\\s*\\nPlayer\\s*GP.*?(?:Transactions|$)\", dataset, flags=re.S)\n    playoff_block = playoff_block_match.group(0) if playoff_block_match else \"\"\n\n    # Extract rows: Player name then GP then GS then MPG (float)\n    row_re = re.compile(r\"^(.+?)\\t(\\d+)\\t(\\d+)\\t([0-9]+\\.[0-9]+)\", flags=re.M)\n\n    players = []\n    for m in row_re.finditer(playoff_block):\n        name = m.group(1).strip()\n        gp = int(m.group(2))\n        mpg = float(m.group(4))\n        if gp <= 0:\n            continue\n        total_minutes = gp * mpg\n        players.append((name, gp, mpg, total_minutes))\n\n    # Apply constraints\n    require_playoff_participation = bool(constraints.get('require_playoff_participation', True))\n    if require_playoff_participation:\n        # already enforced by gp>0\n        pass\n\n    exclude_injured_roster_only = bool(constraints.get('exclude_injured_roster_only', False))\n    if exclude_injured_roster_only:\n        # If a player is only present as an injured roster line and not in playoffs table, they'd already be absent.\n        # Keep as no-op but document-driven flag exists.\n        pass\n\n    # If no parsed players, treat as unavailable answer (document can't support it)\n    if not players:\n        return {\n            'result': {'players': [], 'notes': []},\n            'message': f\"{OPENING} {FALLBACK}\"\n        }\n\n    # Sort by total minutes ascending; tie-break by document order in playoffs table (stable)\n    players_sorted = sorted(enumerate(players), key=lambda t: (t[1][3], t[0]))\n\n    # Determine cutoff with tie expansion\n    notes = []\n    if len(players_sorted) <= bottom_n:\n        selected = players_sorted\n    else:\n        cutoff_minutes = players_sorted[bottom_n - 1][1][3]\n        selected = [p for p in players_sorted if p[1][3] <= cutoff_minutes]\n        # Tie note only if expansion happened beyond N\n        if len(selected) > bottom_n:\n            notes.append(\"TIE_AT_CUTOFF\")\n\n    # Order output according to document guidance for this query type:\n    # list from fewest to most minutes (ascending), keeping stable order for equal minutes.\n    out_players = []\n    tie_group_id = \"cutoff\" if (\"TIE_AT_CUTOFF\" in notes) else None\n    for _, (name, gp, mpg, total_minutes) in selected:\n        out_players.append({\n            'name': name,\n            'total_minutes': total_minutes,\n            'minutes_components': {'GP': gp, 'MPG': mpg},\n            'tie_group': tie_group_id if (\"TIE_AT_CUTOFF\" in notes and total_minutes == selected[-1][1][3]) else None\n        })\n\n    # Build message with typography rules (System Context): italicize player names; bold all stats.\n    # Keep message short; include each selected player with total minutes.\n    parts = []\n    for p in out_players:\n        parts.append(f\"*{p['name']}* — **{p['total_minutes']}** min\")\n\n    msg_body = \"; \".join(parts)\n    if notes:\n        msg_body += \" (tie at cutoff)\"\n\n    message = f\"{OPENING} {msg_body} {ENDING}\"\n\n    return {\n        'result': {'players': out_players, 'notes': notes},\n        'message': message\n    }\n",
+  "test_cases": [
+    {
+      "input": {
+        "query_type": "fewest_playoff_minutes_3",
+        "dataset": "Playoffs\nDenver Nuggets statistics\nPlayer\tGP\tGS\tMPG\tFG%\t3P%\tFT%\tRPG\tAPG\tSPG\tBPG\tPPG\nChristian Braun\t12\t0\t17.0\t.426\t.222\t.688\t2.7\t.8\t.2\t.4\t5.1\nKentavious Caldwell-Pope\t12\t12\t35.0\t.395\t.327\t1.000\t2.9\t2.6\t1.4\t.4\t8.1\nAaron Gordon\t12\t12\t37.1\t.585\t.407\t.821\t7.3\t4.4\t.8\t.6\t14.3\nJustin Holiday\t12\t0\t12.5\t.314\t.379\t.500\t1.7\t.3\t.5\t.0\t2.9\nReggie Jackson\t12\t0\t9.8\t.333\t.348\t1.000\t1.3\t1.0\t.2\t.1\t3.5\nNikola Jokić\t12\t12\t40.2\t.545\t.264\t.901\t13.4\t8.7\t1.4\t.7\t28.7\nDeAndre Jordan\t2\t0\t6.5\t.500\t\t1.000\t1.5\t.0\t.5\t.5\t2.0\nZeke Nnaji\t3\t0\t4.7\t.667\t\t.500\t.7\t.0\t.0\t.3\t1.7\nJalen Pickett\t3\t0\t3.7\t.667\t.000\t\t.3\t.3\t.0\t.3\t1.3\nMichael Porter Jr.\t12\t12\t36.9\t.466\t.407\t.769\t6.8\t1.1\t.9\t.8\t15.8\nJulian Strawther\t3\t0\t5.3\t.333\t.250\t.500\t.7\t.0\t.3\t.0\t2.3\nHunter Tyson\t3\t0\t4.7\t.000\t.000\t.500\t1.0\t.3\t.0\t.0\t.3\nPeyton Watson\t10\t0\t9.0\t.250\t.250\t.500\t1.5\t.4\t.0\t.6\t1.8\nTransactions",
+        "constraints": {
+          "require_playoff_participation": true,
+          "exclude_injured_roster_only": true
+        }
+      },
+      "expected_output": {
+        "result": {
+          "players": [
+            {
+              "name": "Jalen Pickett",
+              "total_minutes": 11.100000000000001,
+              "minutes_components": {
+                "GP": 3,
+                "MPG": 3.7
+              },
+              "tie_group": null
+            },
+            {
+              "name": "DeAndre Jordan",
+              "total_minutes": 13.0,
+              "minutes_components": {
+                "GP": 2,
+                "MPG": 6.5
+              },
+              "tie_group": null
+            },
+            {
+              "name": "Zeke Nnaji",
+              "total_minutes": 14.100000000000001,
+              "minutes_components": {
+                "GP": 3,
+                "MPG": 4.7
+              },
+              "tie_group": "cutoff"
+            },
+            {
+              "name": "Hunter Tyson",
+              "total_minutes": 14.100000000000001,
+              "minutes_components": {
+                "GP": 3,
+                "MPG": 4.7
+              },
+              "tie_group": "cutoff"
+            }
+          ],
+          "notes": [
+            "TIE_AT_CUTOFF"
+          ]
+        },
+        "message": "Thanks for your question! *Jalen Pickett* — **11.100000000000001** min; *DeAndre Jordan* — **13.0** min; *Zeke Nnaji* — **14.100000000000001** min; *Hunter Tyson* — **14.100000000000001** min (tie at cutoff) Ask again anytime for another great answer from me, your local sports expert."
+      }
+    },
+    {
+      "input": {
+        "query_type": "fewest_playoff_minutes_3",
+        "dataset": "Playoffs\nDenver Nuggets statistics\nPlayer\tGP\tGS\tMPG\tFG%\t3P%\tFT%\tRPG\tAPG\tSPG\tBPG\tPPG\nA\t1\t0\t1.0\t.\t.\t.\t0\t0\t0\t0\t0\nB\t1\t0\t1.0\t.\t.\t.\t0\t0\t0\t0\t0\nC\t1\t0\t1.0\t.\t.\t.\t0\t0\t0\t0\t0\nD\t2\t0\t1.0\t.\t.\t.\t0\t0\t0\t0\t0\nTransactions",
+        "constraints": {
+          "require_playoff_participation": true
+        }
+      },
+      "expected_output": {
+        "result": {
+          "players": [
+            {
+              "name": "A",
+              "total_minutes": 1.0,
+              "minutes_components": {
+                "GP": 1,
+                "MPG": 1.0
+              },
+              "tie_group": null
+            },
+            {
+              "name": "B",
+              "total_minutes": 1.0,
+              "minutes_components": {
+                "GP": 1,
+                "MPG": 1.0
+              },
+              "tie_group": null
+            },
+            {
+              "name": "C",
+              "total_minutes": 1.0,
+              "minutes_components": {
+                "GP": 1,
+                "MPG": 1.0
+              },
+              "tie_group": null
+            }
+          ],
+          "notes": []
+        },
+        "message": "Thanks for your question! *A* — **1.0** min; *B* — **1.0** min; *C* — **1.0** min Ask again anytime for another great answer from me, your local sports expert."
+      }
+    },
+    {
+      "input": {
+        "query_type": "fewest_playoff_minutes_3",
+        "dataset": "Playoffs\nDenver Nuggets statistics\nPlayer\tGP\tGS\tMPG\tFG%\t3P%\tFT%\tRPG\tAPG\tSPG\tBPG\tPPG\nA\t1\t0\t1.0\t.\t.\t.\t0\t0\t0\t0\t0\nB\t1\t0\t2.0\t.\t.\t.\t0\t0\t0\t0\t0\nC\t1\t0\t3.0\t.\t.\t.\t0\t0\t0\t0\t0\nD\t1\t0\t3.0\t.\t.\t.\t0\t0\t0\t0\t0\nE\t1\t0\t10.0\t.\t.\t.\t0\t0\t0\t0\t0\nTransactions",
+        "constraints": {}
+      },
+      "expected_output": {
+        "result": {
+          "players": [
+            {
+              "name": "A",
+              "total_minutes": 1.0,
+              "minutes_components": {
+                "GP": 1,
+                "MPG": 1.0
+              },
+              "tie_group": null
+            },
+            {
+              "name": "B",
+              "total_minutes": 2.0,
+              "minutes_components": {
+                "GP": 1,
+                "MPG": 2.0
+              },
+              "tie_group": null
+            },
+            {
+              "name": "C",
+              "total_minutes": 3.0,
+              "minutes_components": {
+                "GP": 1,
+                "MPG": 3.0
+              },
+              "tie_group": "cutoff"
+            },
+            {
+              "name": "D",
+              "total_minutes": 3.0,
+              "minutes_components": {
+                "GP": 1,
+                "MPG": 3.0
+              },
+              "tie_group": "cutoff"
+            }
+          ],
+          "notes": [
+            "TIE_AT_CUTOFF"
+          ]
+        },
+        "message": "Thanks for your question! *A* — **1.0** min; *B* — **2.0** min; *C* — **3.0** min; *D* — **3.0** min (tie at cutoff) Ask again anytime for another great answer from me, your local sports expert."
+      }
+    },
+    {
+      "input": {
+        "query_type": "unsupported_query_type",
+        "dataset": "Playoffs\nDenver Nuggets statistics\nPlayer\tGP\tGS\tMPG\tFG%\t3P%\tFT%\tRPG\tAPG\tSPG\tBPG\tPPG\nA\t1\t0\t1.0\t.\t.\t.\t0\t0\t0\t0\t0\nTransactions",
+        "constraints": {}
+      },
+      "expected_output": {
+        "result": {
+          "players": [],
+          "notes": []
+        },
+        "message": "Thanks for your question! Sad day, O sad, sad day! I don't know what to say!"
+      }
+    },
+    {
+      "input": {
+        "query_type": "fewest_playoff_minutes_3",
+        "dataset": "Roster\n2023–24 Denver Nuggets roster\n...\nTransactions\n(no playoffs table here)",
+        "constraints": {
+          "require_playoff_participation": true
+        }
+      },
+      "expected_output": {
+        "result": {
+          "players": [],
+          "notes": []
+        },
+        "message": "Thanks for your question! Sad day, O sad, sad day! I don't know what to say!"
+      }
+    },
+    {
+      "input": {
+        "query_type": "fewest_playoff_minutes_3",
+        "dataset": "Playoffs\nDenver Nuggets statistics\nPlayer\tGP\tGS\tMPG\tFG%\t3P%\tFT%\tRPG\tAPG\tSPG\tBPG\tPPG\nA\t0\t0\t99.9\t.\t.\t.\t0\t0\t0\t0\t0\nB\t1\t0\t5.5\t.\t.\t.\t0\t0\t0\t0\t0\nC\t2\t0\t2.0\t.\t.\t.\t0\t0\t0\t0\t0\nD\t1\t0\t1.0\t.\t.\t.\t0\t0\t0\t0\t0\nTransactions",
+        "constraints": {
+          "require_playoff_participation": true
+        }
+      },
+      "expected_output": {
+        "result": {
+          "players": [
+            {
+              "name": "D",
+              "total_minutes": 1.0,
+              "minutes_components": {
+                "GP": 1,
+                "MPG": 1.0
+              },
+              "tie_group": null
+            },
+            {
+              "name": "C",
+              "total_minutes": 4.0,
+              "minutes_components": {
+                "GP": 2,
+                "MPG": 2.0
+              },
+              "tie_group": null
+            },
+            {
+              "name": "B",
+              "total_minutes": 5.5,
+              "minutes_components": {
+                "GP": 1,
+                "MPG": 5.5
+              },
+              "tie_group": null
+            }
+          ],
+          "notes": []
+        },
+        "message": "Thanks for your question! *D* — **1.0** min; *C* — **4.0** min; *B* — **5.5** min Ask again anytime for another great answer from me, your local sports expert."
+      }
+    },
+    {
+      "input": {
+        "query_type": "fewest_playoff_minutes_3",
+        "dataset": "Playoffs\nDenver Nuggets statistics\nPlayer\tGP\tGS\tMPG\tFG%\t3P%\tFT%\tRPG\tAPG\tSPG\tBPG\tPPG\nA\t1\t0\t0.1\t.\t.\t.\t0\t0\t0\t0\t0\nB\t1\t0\t0.2\t.\t.\t.\t0\t0\t0\t0\t0\nC\t1\t0\t0.3\t.\t.\t.\t0\t0\t0\t0\t0\nTransactions",
+        "constraints": {}
+      },
+      "expected_output": {
+        "result": {
+          "players": [
+            {
+              "name": "A",
+              "total_minutes": 0.1,
+              "minutes_components": {
+                "GP": 1,
+                "MPG": 0.1
+              },
+              "tie_group": null
+            },
+            {
+              "name": "B",
+              "total_minutes": 0.2,
+              "minutes_components": {
+                "GP": 1,
+                "MPG": 0.2
+              },
+              "tie_group": null
+            },
+            {
+              "name": "C",
+              "total_minutes": 0.3,
+              "minutes_components": {
+                "GP": 1,
+                "MPG": 0.3
+              },
+              "tie_group": null
+            }
+          ],
+          "notes": []
+        },
+        "message": "Thanks for your question! *A* — **0.1** min; *B* — **0.2** min; *C* — **0.3** min Ask again anytime for another great answer from me, your local sports expert."
+      }
+    },
+    {
+      "input": {
+        "query_type": "fewest_playoff_minutes_3",
+        "dataset": "Playoffs\nDenver Nuggets statistics\nPlayer\tGP\tGS\tMPG\tFG%\t3P%\tFT%\tRPG\tAPG\tSPG\tBPG\tPPG\nA\t2\t0\t1.5\t.\t.\t.\t0\t0\t0\t0\t0\nB\t3\t0\t1.0\t.\t.\t.\t0\t0\t0\t0\t0\nC\t1\t0\t2.9\t.\t.\t.\t0\t0\t0\t0\t0\nD\t1\t0\t2.9\t.\t.\t.\t0\t0\t0\t0\t0\nTransactions",
+        "constraints": {}
+      },
+      "expected_output": {
+        "result": {
+          "players": [
+            {
+              "name": "C",
+              "total_minutes": 2.9,
+              "minutes_components": {
+                "GP": 1,
+                "MPG": 2.9
+              },
+              "tie_group": null
+            },
+            {
+              "name": "D",
+              "total_minutes": 2.9,
+              "minutes_components": {
+                "GP": 1,
+                "MPG": 2.9
+              },
+              "tie_group": null
+            },
+            {
+              "name": "A",
+              "total_minutes": 3.0,
+              "minutes_components": {
+                "GP": 2,
+                "MPG": 1.5
+              },
+              "tie_group": "cutoff"
+            },
+            {
+              "name": "B",
+              "total_minutes": 3.0,
+              "minutes_components": {
+                "GP": 3,
+                "MPG": 1.0
+              },
+              "tie_group": "cutoff"
+            }
+          ],
+          "notes": [
+            "TIE_AT_CUTOFF"
+          ]
+        },
+        "message": "Thanks for your question! *C* — **2.9** min; *D* — **2.9** min; *A* — **3.0** min; *B* — **3.0** min (tie at cutoff) Ask again anytime for another great answer from me, your local sports expert."
+      }
+    },
+    {
+      "input": {
+        "query_type": "fewest_playoff_minutes_3",
+        "dataset": "Playoffs\nDenver Nuggets statistics\nPlayer\tGP\tGS\tMPG\tFG%\t3P%\tFT%\tRPG\tAPG\tSPG\tBPG\tPPG\nOnly One\t1\t0\t12.3\t.\t.\t.\t0\t0\t0\t0\t0\nTransactions",
+        "constraints": {}
+      },
+      "expected_output": {
+        "result": {
+          "players": [
+            {
+              "name": "Only One",
+              "total_minutes": 12.3,
+              "minutes_components": {
+                "GP": 1,
+                "MPG": 12.3
+              },
+              "tie_group": null
+            }
+          ],
+          "notes": []
+        },
+        "message": "Thanks for your question! *Only One* — **12.3** min Ask again anytime for another great answer from me, your local sports expert."
+      }
+    }
+  ],
+  "timeout_seconds": 120
+}

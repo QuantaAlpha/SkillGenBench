@@ -1,0 +1,6 @@
+[source]
+source = "code_repo"
+repo_name = "CoquiTTS"
+repo_slug = "coquitts"
+collection_slug = "coquitts"
+skill_scope = "task"

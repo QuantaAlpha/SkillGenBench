@@ -1,0 +1,6 @@
+[source]
+source = "code_repo"
+repo_name = "PDFPlumber"
+repo_slug = "pdfplumber"
+collection_slug = "pdfplumber"
+skill_scope = "task"

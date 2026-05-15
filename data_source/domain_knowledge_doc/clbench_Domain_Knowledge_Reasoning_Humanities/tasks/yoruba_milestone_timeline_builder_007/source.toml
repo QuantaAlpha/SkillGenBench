@@ -1,0 +1,6 @@
+[source]
+source = "domain_knowledge_doc"
+repo_name = "Domain_Knowledge_Reasoning_Humanities"
+repo_slug = "domain-knowledge-reasoning-humanities"
+collection_slug = "clbench_Domain_Knowledge_Reasoning_Humanities"
+skill_scope = "task"

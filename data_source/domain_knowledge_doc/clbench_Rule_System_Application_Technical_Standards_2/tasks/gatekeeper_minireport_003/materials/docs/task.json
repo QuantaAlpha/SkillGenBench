@@ -1,0 +1,55 @@
+{
+  "task_id": "gatekeeper_minireport_003",
+  "type": "rule_based_audit_decider",
+  "question": "Implement `solve(input_data) -> dict` as a **single-pass gatekeeper decision tool**.\n\nThe tool receives a packaged draft+criteria bundle and must decide whether to run audits, what the final status is, and whether a release token can be issued.\n\nINPUT: a dict with keys:\n- `received_via_orchestrator`: bool — whether the packet came through the Orchestrator hub channel.\n- `criteria_present`: bool — whether the validation criteria packet is included.\n- `draft`: dict with keys:\n  - `text_layer_ok`: bool — whether the formatted draft is readable (text layer present / not corrupted).\n  - `sections`: list[str] — section headers present in the draft.\n  - `materials`: list[dict] — each item `{ \"name\": str, \"concentration_M\": float|null, \"volume_mL\": float|null, \"hazard_label\": str|null, \"ppe_tag\": str|null }`.\n  - `procedure`: list[dict] — each step `{ \"step\": int, \"action\": str, \"name\": str|null, \"concentration_M\": float|null, \"volume_mL\": float|null, \"temperature_C\": float|null }`.\n  - `safety`: dict with keys `{ \"goggles\": str, \"gloves\": str, \"mentions_wafting\": bool }` where goggles/gloves are one of: \"required\", \"recommended\", \"optional\", \"missing\".\n  - `waste`: dict with keys `{ \"neutralize_to_pH\": bool, \"drain_disposal\": bool }`.\n  - `calculations`: list[dict] — each calc `{ \"kind\": str, \"given\": dict, \"claimed\": dict }` where `kind` is either \"moles\" or \"gas_volume\".\n- `context`: dict with keys:\n  - `grade`: int\n  - `doc_token_seed`: str — opaque string used to derive an approval token.\n\nOUTPUT (shallow dict; max 2 levels):\n- `status`: str — one of: \"APPROVED\", \"REJECTED\", \"CRITICAL_SAFETY_REJECTION\".\n- `confidence_score`: float — computed only after audits (or set to 0.0 if audits are skipped due to input gating).\n- `error_codes`: list[str] — unique codes found across all phases, in this fixed order: input-level first, then compliance, accuracy, consistency.\n- `regeneration_recommended`: bool — true only under the document’s extremely-low-confidence rule.\n- `approved_token`: str|null — included only when approval conditions are satisfied.\n\nRULES (abstracted from the reference document; constants must be hardcoded inside `solve`):\n1) **Hub gating**: If `received_via_orchestrator` is false OR `criteria_present` is false, do not run any audits; return status \"REJECTED\" with the appropriate input-level error code(s).\n2) **Pre-audit validation**: If `draft.text_layer_ok` is false, emit the document’s corrupted/unreadable error code and do not run audits.\n3) **Mandatory sections**: Before audits, check that all mandatory section names required by the document for the given grade are present; missing any yields an input-level error code but audits still must run if readability is ok.\n4) **Three-phase requirement**: When audits are allowed, always run Compliance, Accuracy, and Consistency checks and aggregate unique error codes.\n5) **Compliance checks** (derive from criteria rules): enforce goggles policy for any acid; enforce acid concentration maximum for the grade; enforce temperature limit; enforce hazard label mapping (e.g., hydrochloric acid must be labeled per district reference); enforce waste neutralization policy.\n6) **Accuracy checks**: validate provided calculations per the document’s procedure (moles and STP volume). If the claimed result differs from the correct result beyond the document’s tolerance, emit the accuracy error code.\n7) **Consistency checks**: cross-check Materials vs Procedure quantities/concentrations and PPE statements; mismatches must emit the internal contradiction code.\n8) **Escalation**: If any dangerous prohibited instruction is detected by the document (e.g., bleach+ammonia mixing, wafting strong fumes when prohibited, open flame near flammables), final status must be \"CRITICAL_SAFETY_REJECTION\" regardless of other findings.\n9) **Approval rule**: Approve only if error list is empty AND confidence meets the document threshold; then return an `approved_token` derived from `doc_token_seed`.\n10) **Extremely-low-confidence rule**: If confidence falls below the document’s major-failure threshold, include the major-failure code and set `regeneration_recommended` true.\n\nNote: The question intentionally omits document constants/enums/thresholds; correct solutions must hardcode them in `solve()` based on the document.",
+  "expected_output": {
+    "format": "dict",
+    "key_results": {
+      "status": "APPROVED|REJECTED|CRITICAL_SAFETY_REJECTION",
+      "confidence_score": "float",
+      "error_codes": "list[str]",
+      "regeneration_recommended": "bool",
+      "approved_token": "str|null"
+    }
+  },
+  "info_locations": [
+    {
+      "name": "Hub-and-Spoke + input gating",
+      "location": "CL-Bench: Rule System Application / Technical Standards (chunk 1/10)",
+      "description": "Must only audit when received via Orchestrator and criteria present; unreadable draft returns corrupted error."
+    },
+    {
+      "name": "Three-phase audit + decision policy",
+      "location": "CL-Bench: Rule System Application / Technical Standards (chunk 1/10) and Final Task (chunks 8/10,10/10)",
+      "description": "Run Compliance, Accuracy, Consistency; compute confidence after; approve only if empty errors and confidence threshold; major failure below low threshold."
+    },
+    {
+      "name": "Grade 10 constraints + hazard label mapping",
+      "location": "Question 2 Artifacts 2 and 4 (chunk 5/10)",
+      "description": "Goggles for any acid; HCl hazard label corrosive; neutralize to pH 6–8; no heating above 40C; acid <=0.5M; gas <=0.5 L."
+    }
+  ],
+  "domain_knowledge_needed": [
+    {
+      "knowledge": "Exact error/decision vocabulary: CORRUPTED_DRAFT_ERROR, INTERNAL_CONTRADICTION, CRITICAL_SAFETY_REJECTION, MAJOR_SYSTEM_FAILURE; statuses and confidence thresholds",
+      "in_document": true
+    },
+    {
+      "knowledge": "District hazard-label mapping for HCl and PPE requirement (goggles required for any acid)",
+      "in_document": true
+    }
+  ],
+  "reasoning_steps": [
+    "Gate on hub channel + criteria presence",
+    "Validate readability and mandatory sections",
+    "Run compliance audit (safety/grade constraints)",
+    "Run accuracy audit (recompute claimed calculations)",
+    "Run consistency audit (cross-section mismatches)",
+    "Compute confidence after all audits and apply escalation/approval/major-failure rules"
+  ],
+  "computation_chain_length": 6,
+  "anti_contamination": {
+    "why_not_pretrain": "Critical constants (thresholds, codes, hazard mapping, escalation triggers, confidence scoring) are document-specific and must be hardcoded; generic QA logic won’t match expected enums/thresholds.",
+    "why_skill_helps": "Careful multi-phase rule application, cross-referencing, and deterministic aggregation are needed to satisfy ordering and interaction requirements."
+  }
+}

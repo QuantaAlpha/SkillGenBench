@@ -1,0 +1,3 @@
+Files in this candidate directory:
+- content.jpg: scene or photograph whose structure should be preserved
+- style.jpg: artwork whose visual style should be transferred onto the content image

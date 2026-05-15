@@ -1,0 +1,14 @@
+{
+  "task_id": "AnimeGANv3_gen01",
+  "source": "code_repo",
+  "repo_name": "AnimeGANv3",
+  "repo_slug": "animeganv3",
+  "collection_slug": "animeganv3",
+  "skill_scope": "task",
+  "available_modes": [
+    "good_skill"
+  ],
+  "submission_kind": "script",
+  "submission_target_file": "",
+  "expected_output_file": "shinkai_candidate_002.png",
+}

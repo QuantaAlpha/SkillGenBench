@@ -1,0 +1,26 @@
+{
+  "task_id": "AnimeGANv3_gtb01",
+  "evaluation_type": "groundtruth",
+  "output_kind": "image",
+  "task_family": "artifact_transform",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/AnimeGANv3_01/gt.png",
+  "reference_type": "exact",
+  "reference_strategy": "existing_groundtruth",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "image_open",
+    "image_dimensions",
+    "ssim",
+    "psnr"
+  ],
+  "thresholds": {
+    "ssim": 0.95,
+    "psnr": 30.0
+  },
+  "required_outputs": [
+    "anime_hayao.png"
+  ],
+  "pass_input_dir": false,
+  "notes": "AnimeGANv3 Hayao style transfer task with existing groundtruth reference. High SSIM/PSNR thresholds ensure deterministic model output matches expected stylization. Image dimensions check added to verify output format consistency."
+}

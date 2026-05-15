@@ -1,0 +1,14 @@
+{
+  "task_id": "Docling_gen01",
+  "source": "code_repo",
+  "repo_name": "Docling",
+  "repo_slug": "docling",
+  "collection_slug": "docling",
+  "skill_scope": "task",
+  "available_modes": [
+    "good_skill"
+  ],
+  "submission_kind": "script",
+  "submission_target_file": "",
+  "expected_output_file": "docling_document.json",
+}

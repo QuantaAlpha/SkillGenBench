@@ -1,0 +1,26 @@
+{
+  "task_id": "Crawl4AI_gen01",
+  "evaluation_type": "reference",
+  "output_kind": "text",
+  "task_family": "analysis",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/Crawl4AI_gen01/reference_output.md",
+  "reference_type": "markdown",
+  "reference_strategy": "crawl4ai_canonical_output",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "text_nonempty",
+    "regex_constraints"
+  ],
+  "thresholds": {
+    "min_table_count": 1,
+    "min_citation_count": 5,
+    "min_heading_count": 3,
+    "min_anchor_link_count": 2
+  },
+  "required_outputs": [
+    "output.md"
+  ],
+  "pass_input_dir": false,
+  "notes": "Reference-based evaluation using Crawl4AI's canonical markdown output. Regex constraints validate: (1) pipe-delimited tables with alignment markers (|---|), (2) citation brackets [\\d+], (3) internal anchor links (#...), (4) heading hierarchy (#{1,6}), (5) nested list structures with proper indentation. Structural fidelity is prioritized over exact character matching. The reference file represents the expected output from Crawl4AI's DefaultMarkdownGenerator processing the input HTML without browser rendering and with cache bypass."
+}

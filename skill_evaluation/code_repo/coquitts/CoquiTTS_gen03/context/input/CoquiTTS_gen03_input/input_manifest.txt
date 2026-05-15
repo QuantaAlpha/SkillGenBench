@@ -1,0 +1,3 @@
+Files in this candidate directory:
+- target_text.txt: text that should be synthesized
+- reference_speaker.wav or reference_speaker.mp3: real speech clip for optional speaker conditioning

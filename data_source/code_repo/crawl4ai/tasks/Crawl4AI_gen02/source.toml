@@ -1,0 +1,6 @@
+[source]
+source = "code_repo"
+repo_name = "Crawl4AI"
+repo_slug = "crawl4ai"
+collection_slug = "crawl4ai"
+skill_scope = "task"

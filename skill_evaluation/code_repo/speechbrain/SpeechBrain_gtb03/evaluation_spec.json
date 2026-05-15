@@ -1,0 +1,21 @@
+{
+  "task_id": "SpeechBrain_gtb03",
+  "evaluation_type": "groundtruth",
+  "output_kind": "text",
+  "task_family": "extraction",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/SpeechBrain_03/gt.txt",
+  "reference_type": "exact",
+  "reference_strategy": "existing_groundtruth",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "text_nonempty",
+    "normalized_exact_match"
+  ],
+  "thresholds": {},
+  "required_outputs": [
+    "transcription.txt"
+  ],
+  "pass_input_dir": false,
+  "notes": "Speech transcription task using SpeechBrain. Ground truth transcript exists at groundtruth/SpeechBrain_03/gt.txt. Evaluation uses normalized exact match to compare the generated transcription against the reference transcript."
+}

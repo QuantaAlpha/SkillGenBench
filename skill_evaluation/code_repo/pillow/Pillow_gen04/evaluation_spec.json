@@ -1,0 +1,29 @@
+{
+  "task_id": "Pillow_gen04",
+  "evaluation_type": "reference",
+  "output_kind": "image",
+  "task_family": "artifact_generation",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/Pillow_gen04/downscaled.png",
+  "reference_type": "image",
+  "reference_strategy": "canonical_pillow_output",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "image_open",
+    "image_dimensions",
+    "ssim",
+    "psnr"
+  ],
+  "thresholds": {
+    "width": 512,
+    "height": 512,
+    "mode": "RGB",
+    "ssim_min": 0.98,
+    "psnr_min": 35.0
+  },
+  "required_outputs": [
+    "downscaled.png"
+  ],
+  "pass_input_dir": false,
+  "notes": "Task requires exact 512×512 dimensions with high-quality Pillow resampling. Reference image generated using Pillow's standard downscaling with LANCZOS/BICUBIC resampling. SSIM and PSNR thresholds allow for minor implementation variations (±2 per channel tolerance) while catching incorrect resampling methods. The reference serves as canonical output for pixel-level comparison."
+}

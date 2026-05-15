@@ -1,0 +1,29 @@
+{
+  "task_id": "Diffusers_gen08",
+  "evaluation_type": "heuristic",
+  "output_kind": "image",
+  "task_family": "artifact_transform",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "image_open",
+    "image_dimensions",
+    "niqe"
+  ],
+  "thresholds": {
+    "width": 7092,
+    "height": 5760,
+    "channels": 3,
+    "mode": "RGB",
+    "niqe_max": 8.0,
+    "min_file_size_mb": 15.0
+  },
+  "required_outputs": [
+    "upscaled_landscape.png"
+  ],
+  "pass_input_dir": false,
+  "notes": "Heuristic evaluation verifies: (1) valid PNG output exists, (2) exact dimensions 7092×5760 (4x upscale from 1773×1440), (3) RGB mode with 3 channels, (4) NIQE score indicates reasonable perceptual quality characteristic of diffusion-based super-resolution, (5) minimum file size threshold ensures diffusion processing was applied rather than simple interpolation. The NIQE threshold ensures the output has acceptable perceptual quality, while file size check helps distinguish diffusion-based upscaling from simple interpolation methods."
+}

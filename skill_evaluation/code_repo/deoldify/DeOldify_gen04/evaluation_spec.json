@@ -1,0 +1,31 @@
+{
+  "task_id": "DeOldify_gen04",
+  "evaluation_type": "heuristic",
+  "output_kind": "image",
+  "task_family": "artifact_generation",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "image_open",
+    "image_dimensions",
+    "niqe"
+  ],
+  "thresholds": {
+    "min_width": 1000,
+    "min_height": 600,
+    "max_width": 2500,
+    "max_height": 1600,
+    "min_channels": 3,
+    "max_niqe": 8.0,
+    "min_file_size_kb": 300,
+    "max_file_size_kb": 5000
+  },
+  "required_outputs": [
+    "colorized_village.png"
+  ],
+  "pass_input_dir": false,
+  "notes": "Heuristic evaluation for DeOldify colorization task. Validates: (1) output is a valid RGB image file, (2) dimensions are preserved or proportionally scaled from input (1549×975), (3) image contains color information (min 3 channels), (4) file size is reasonable for colorized photograph, (5) perceptual quality via NIQE score. No ground truth available for historical colorization. Thresholds allow for reasonable scaling and compression while ensuring stable model output rather than aggressive artistic rendering."
+}

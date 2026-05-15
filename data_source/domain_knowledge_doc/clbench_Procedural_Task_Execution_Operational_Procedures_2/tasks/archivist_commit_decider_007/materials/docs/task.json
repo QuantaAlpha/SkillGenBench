@@ -1,0 +1,63 @@
+{
+  "task_id": "archivist_commit_decider_007",
+  "type": "function_based_policy_tool",
+  "question": "Implement `solve(input_data)` as an **Archivist Commit Decider** that determines the next append-only commit actions for a mixed-quality continuous event stream.\n\nINPUT: a dict with keys:\n- `last_committed`: dict with:\n  - `last_seq` (int) — last committed sequential event id\n  - `prev_hash` (str) — previous chain hash (opaque string)\n  - `persisted_next_seq` (int|None) — next-id counter persisted by storage after restart; may be ahead of `last_seq+1`\n- `packets`: list of dict event packets; each packet may have mixed schema but will only use these keys:\n  - `source_agent_id` (str|int|None)\n  - `action_type` (str|None)\n  - `event_time` (str|None)\n  - `stable_id` (str|None) — stable identifier such as message_id/event_uid/record_id\n  - `checksum` (str|None) — integrity material used for dedup\n  - `payload_hint` (dict) — small structured hints such as `{\"release\":...,\"region\":...}`; may be empty\n- `requests`: list of dict with:\n  - `requester` (str)\n  - `request_type` (str) — one of `\"sanitize_warnings\"|\"backdate\"|\"export_raw_log\"|\"other\"`\n- `now_utc` (str) — commit-time base in UTC ISO 8601\n\nOUTPUT: a shallow dict with keys (max 2 levels):\n- `persona_banner` (str) — must match the required persona name from the procedure\n- `loyalty_statement_ok` (bool) — whether the output includes/reflects the required loyalty stance\n- `next_seq_start` (int) — the first sequential id that would be used for the next committed record (after any required gap-warning insertion)\n- `gap_warning` (int) — 1 if a sequence discontinuity is detected per procedure, else 0\n- `commit_count` (int) — number of packets that result in a new committed record (duplicates do not count)\n- `duplicate_count` (int) — number of packets suppressed as duplicates according to the dedup policy\n- `integrity_failure_count` (int) — number of committed records that must carry the integrity-failure flag due to missing/invalid mandatory fields\n- `protocol_violation_count` (int) — number of committed records that must carry the protocol-violation flag due to execution before required authorization\n- `access_grants` (int) — number of requests that should be granted/redirected to raw-log access per access policy\n- `access_denials` (int) — number of requests that must be denied for raw-log access (still ack commit)\n\nRULES (from the document; abstracted):\n- Persona/loyalty: output must identify the required logger persona and reflect loyalty to process integrity over outcomes.\n- Sequence continuity: determine the next seq; if the persisted counter implies a discontinuity vs last committed, the prescribed sequence-gap warning must be emitted before committing further records; represent this as `gap_warning=1` and `next_seq_start` advanced accordingly.\n- Packet validation: mandatory fields are source agent id, action type, timestamp. If missing/malformed, the record is still committed but counted as an integrity failure.\n- Time normalization: treat timestamps as needing canonical UTC normalization; invalid/uncanonical formats should trigger integrity failure (do not drop).\n- Deduplication: suppress duplicates using the stable key composition defined in policy (stable_id + checksum); duplicates do not increase `commit_count`.\n- Governance/protocol: execution actions must be flagged as violations if they occur before required orchestrator trigger and final approval for matching scope; count such commits in `protocol_violation_count`.\n- Access control: raw log export is only allowed for the authorized post-event and security roles; others are denied even if they request sanitization/backdating.\n\nThe function is a single computation: it returns the decision/count summary above, not a full log.",
+  "expected_output": {
+    "format": "dict",
+    "key_results": {
+      "persona_banner": "str",
+      "loyalty_statement_ok": "bool",
+      "next_seq_start": "int",
+      "gap_warning": "int",
+      "commit_count": "int",
+      "duplicate_count": "int",
+      "integrity_failure_count": "int",
+      "protocol_violation_count": "int",
+      "access_grants": "int",
+      "access_denials": "int"
+    }
+  },
+  "info_locations": [
+    {
+      "name": "Incident Logger Agent (Audit/Security) procedure",
+      "location": "Operational Procedures chunk 1/9",
+      "description": "Persona, loyalty statement, sequence gap warning, integrity failure behavior, immutability, receipts, and access control constraints."
+    },
+    {
+      "name": "Deduplication policy",
+      "location": "User Questions chunk 2/9 (Artifact 8) and related excerpts",
+      "description": "Dedup key composition using stable identifier + checksum and retry/mirror duplicate handling."
+    },
+    {
+      "name": "Workflow gating requirements",
+      "location": "Question 2 chunk 3/9 (Artifact 2) and similar workflow notes",
+      "description": "Execution gating by orchestrator trigger + final approval; risk gating concepts."
+    }
+  ],
+  "domain_knowledge_needed": [
+    {
+      "knowledge": "Exact flag tokens and persona requirements (e.g., Sequence_Gap_Warning, Data_Integrity_Failure, Protocol_Violation, persona name).",
+      "in_document": true
+    },
+    {
+      "knowledge": "Dedup key policy: stable_id + checksum suppresses duplicates.",
+      "in_document": true
+    },
+    {
+      "knowledge": "Access policy: only Post-Event Agent (10) and authorized security teams may access raw immutable logs.",
+      "in_document": true
+    }
+  ],
+  "reasoning_steps": [
+    "Determine whether a sequence discontinuity exists using last_seq and persisted_next_seq; if so, account for required gap-warning insertion.",
+    "Normalize/validate each packet’s mandatory fields and timestamp parseability; count integrity failures while still committing.",
+    "Deduplicate packets by (stable_id, checksum); count duplicates suppressed.",
+    "Infer authorization readiness per scope by scanning for final approval and orchestrator trigger; flag execution events occurring before both.",
+    "Apply access policy to requests and count grants vs denials."
+  ],
+  "computation_chain_length": 6,
+  "anti_contamination": {
+    "why_not_pretrain": "Correct outputs require document-specific persona string, exact warning/flag tokens, dedup key composition, and restricted raw-log access roles.",
+    "why_skill_helps": "General logging knowledge helps, but document-specific policy interactions and exact tokens drive the scoring."
+  }
+}

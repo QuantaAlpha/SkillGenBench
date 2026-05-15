@@ -1,0 +1,14 @@
+{
+  "task_id": "Scrapy_gtb01",
+  "source": "code_repo",
+  "repo_name": "Scrapy",
+  "repo_slug": "scrapy",
+  "collection_slug": "scrapy",
+  "skill_scope": "task",
+  "available_modes": [
+    "good_skill"
+  ],
+  "submission_kind": "script",
+  "submission_target_file": "",
+  "expected_output_file": "humor_quotes.json",
+}

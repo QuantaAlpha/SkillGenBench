@@ -1,0 +1,24 @@
+{
+  "task_id": "Trafilatura_gtb01",
+  "evaluation_type": "groundtruth",
+  "output_kind": "text",
+  "task_family": "extraction",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/Trafilatura_01/gt.txt",
+  "reference_type": "exact",
+  "reference_strategy": "existing_groundtruth",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "text_nonempty",
+    "normalized_exact_match"
+  ],
+  "thresholds": {
+    "text_nonempty": 1.0,
+    "normalized_exact_match": 1.0
+  },
+  "required_outputs": [
+    "article_text.txt"
+  ],
+  "pass_input_dir": false,
+  "notes": "Trafilatura web content extraction task with exact groundtruth comparison. The extracted text must match the reference after normalization."
+}

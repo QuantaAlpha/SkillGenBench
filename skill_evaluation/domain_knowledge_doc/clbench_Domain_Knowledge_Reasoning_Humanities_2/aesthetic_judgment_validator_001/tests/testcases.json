@@ -1,0 +1,335 @@
+{
+  "task_id": "aesthetic_judgment_validator_001",
+  "test_id": "tc_001",
+  "setup_code": "import math\nimport numpy as np\n",
+  "function_name": "solve",
+  "solution_code": "def solve(input_data):\n    # Document-specific cue lexicon and constants (hardcoded)\n    # Source: Analytic of the Beautiful §§1–5, §§6–9, §§10–17, §§18–22; Deduction §§31–39 (core §38); dilemma discussion.\n\n    # Non-round weights used only for deterministic tie-breaking (document-specific implementation choice)\n    W_INTEREST = 1.37\n    W_CONCEPT = 1.19\n    W_NORM = 1.23\n\n    INTEREST_CUES = {\n        'want', 'desire', 'crave', 'own', 'buy', 'purchase', 'keep', 'useful', 'use it', 'need it', 'appetite'\n    }\n    NORM_CUES = {\n        'everyone', 'anyone', 'all should', 'ought', 'must agree', 'should agree', 'universal', 'demand agreement'\n    }\n    CONCEPT_CUES = {\n        'concept', 'rule', 'rules', 'definition', 'prove', 'proof', 'criteria', 'objective property', 'property'\n    }\n    PURPOSE_CUES = {\n        'purpose', 'end', 'goal', 'function', 'for the sake of', 'meant to', 'designed to'\n    }\n    FREEPLAY_CUES = {\n        'free play', 'free harmony', 'harmony', 'harmonize', 'imagination and understanding', 'faculties'\n    }\n    COMMON_SENSE_CUES = {\n        'common sense', 'sensus communis', 'shared sense'\n    }\n\n    def has_any(text, cues):\n        t = text.lower()\n        return any(c in t for c in cues)\n\n    def tri(val):\n        return 'PRESENT' if val is True else ('ABSENT' if val is False else 'INDET')\n\n    results = []\n    for case in input_data.get('cases', []):\n        cid = case.get('case_id')\n        report = case.get('report', '') or ''\n        ctx = case.get('context') or {}\n\n        # Extract explicit context first\n        desire = ctx.get('desire_present', None)\n        norm = ctx.get('claims_universal_agreement', None)\n        concept = ctx.get('concept_or_rule_invoked', None)\n        purpose = ctx.get('purpose_or_end_invoked', None)\n        freeplay = ctx.get('free_play_mentioned', None)\n        sensus = ctx.get('sensus_communis_mentioned', None)\n\n        # Fill indeterminates from report cues\n        if desire is None:\n            desire = has_any(report, INTEREST_CUES)\n        if norm is None:\n            norm = has_any(report, NORM_CUES)\n        if concept is None:\n            concept = has_any(report, CONCEPT_CUES)\n        if purpose is None:\n            purpose = has_any(report, PURPOSE_CUES)\n        if freeplay is None:\n            freeplay = has_any(report, FREEPLAY_CUES)\n        if sensus is None:\n            sensus = has_any(report, COMMON_SENSE_CUES)\n\n        # Moment 1: disinterested pleasure (ABSENT if desire/interest present)\n        m1 = 'ABSENT' if desire else 'PRESENT'\n\n        # Moment 2: universality without concepts\n        # PRESENT only if universality is claimed AND concept/rule is NOT invoked as basis.\n        if norm and not concept:\n            m2 = 'PRESENT'\n        elif norm and concept:\n            m2 = 'ABSENT'\n        elif not norm:\n            m2 = 'ABSENT'\n        else:\n            m2 = 'INDET'\n\n        # Moment 3: purposiveness without a purpose\n        # PRESENT if purposiveness is suggested without determinate end; ABSENT if determinate end invoked.\n        if purpose:\n            m3 = 'ABSENT'\n        else:\n            # If free play is mentioned, treat as evidence of merely formal purposiveness (§§10–17 + §9)\n            m3 = 'PRESENT' if freeplay else 'INDET'\n\n        # Moment 4: exemplary/normative necessity grounded in common sense\n        # PRESENT if 'ought' style normativity is present; strengthened if common sense mentioned.\n        if norm:\n            m4 = 'PRESENT'\n        else:\n            m4 = 'ABSENT'\n\n        # free play status\n        free_play_status = 'YES' if freeplay and not concept else ('NO' if concept and freeplay else ('INDET' if not freeplay else 'YES'))\n\n        universality = 'CLAIMED' if norm else 'NONE'\n\n        # necessity mode\n        if norm and not concept:\n            necessity = 'EXEMPLARY'  # §18 exemplary necessity\n        elif norm and concept:\n            necessity = 'OTHER'\n        else:\n            necessity = 'NONE'\n\n        # proofability\n        if norm and not concept:\n            proofability = 'NOT_PROVABLE'  # §§6–9, §§32–33\n        elif concept:\n            proofability = 'PROVABLE'\n        else:\n            proofability = 'INDET'\n\n        # purposiveness mode\n        if purpose:\n            purposiveness = 'WITH_DETERMINATE_END'\n        elif freeplay:\n            purposiveness = 'FORMAL_WITHOUT_END'\n        else:\n            purposiveness = 'NONE_OR_INDET'\n\n        # judgment type classification with precedence\n        # Priority logic: if desire -> AGREEABLE; else if purpose or concept+end -> GOOD; else if concept without norm -> COGNITIVE; else if m1,m2,m3,m4 all present-ish -> TASTE_BEAUTIFUL.\n        if desire:\n            judgment_type = 'AGREEABLE'\n        elif purpose:\n            judgment_type = 'GOOD'\n        elif concept and not norm:\n            judgment_type = 'COGNITIVE'\n        else:\n            # score-based tie-break among BEAUTIFUL vs MIXED\n            score_beauty = (W_INTEREST * (1 if m1 == 'PRESENT' else 0) +\n                           W_NORM * (1 if m2 == 'PRESENT' else 0) +\n                           1.11 * (1 if m3 == 'PRESENT' else 0) +\n                           1.07 * (1 if m4 == 'PRESENT' else 0))\n            score_mixed = (W_CONCEPT * (1 if concept else 0) +\n                           1.05 * (1 if purpose else 0))\n            if score_beauty >= 3.9 and score_mixed == 0:\n                judgment_type = 'TASTE_BEAUTIFUL'\n            elif score_beauty >= 3.9 and score_mixed > 0:\n                judgment_type = 'MIXED_OR_CONFLICTED'\n            elif score_beauty >= 2.4 and not desire and not purpose and not concept and norm:\n                judgment_type = 'TASTE_BEAUTIFUL'\n            else:\n                judgment_type = 'MIXED_OR_CONFLICTED'\n\n        # Deduction entitlement\n        # SUPPORTED only if: (a) universality claimed, (b) not concept-based, (c) free play YES, (d) disinterested.\n        if universality == 'CLAIMED' and not concept and free_play_status == 'YES' and m1 == 'PRESENT':\n            deduction_entitlement = 'SUPPORTED'\n        elif universality == 'NONE':\n            deduction_entitlement = 'UNSUPPORTED'\n        else:\n            deduction_entitlement = 'INDET'\n\n        # Dilemma risk flag\n        # Trigger only if the report/ctx indicates the first horn: free play is in ALL cognition / implies everything beautiful.\n        # We detect this via explicit cues.\n        dilemma_cues = {'all cognition', 'every perception', 'any object', 'everything is beautiful', 'all objects are beautiful'}\n        commits_first_horn = has_any(report, dilemma_cues) or ctx.get('commits_first_horn', False)\n        if commits_first_horn and deduction_entitlement == 'SUPPORTED':\n            objection_flag = 'EVERYTHING_IS_BEAUTIFUL_DILEMMA_RISK'\n        else:\n            objection_flag = 'NONE'\n\n        results.append({\n            'case_id': cid,\n            'judgment_type': judgment_type,\n            'moments': {'m1': m1, 'm2': m2, 'm3': m3, 'm4': m4},\n            'free_play': free_play_status,\n            'universality': universality,\n            'necessity': necessity,\n            'proofability': proofability,\n            'purposiveness': purposiveness,\n            'deduction_entitlement': deduction_entitlement,\n            'objection_flag': objection_flag\n        })\n\n    return {'results': results}\n",
+  "test_cases": [
+    {
+      "input": {
+        "cases": [
+          {
+            "case_id": "c1",
+            "report": "Looking at the flower, I felt a calm pleasure with no desire to own it. Everyone ought to agree it is beautiful. No rule or definition could prove it. My imagination and understanding were in free harmony."
+          }
+        ]
+      },
+      "expected_output": {
+        "results": [
+          {
+            "case_id": "c1",
+            "judgment_type": "AGREEABLE",
+            "moments": {
+              "m1": "ABSENT",
+              "m2": "ABSENT",
+              "m3": "PRESENT",
+              "m4": "PRESENT"
+            },
+            "free_play": "NO",
+            "universality": "CLAIMED",
+            "necessity": "OTHER",
+            "proofability": "PROVABLE",
+            "purposiveness": "FORMAL_WITHOUT_END",
+            "deduction_entitlement": "INDET",
+            "objection_flag": "NONE"
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "cases": [
+          {
+            "case_id": "c2",
+            "report": "This cake is pleasing and I crave another slice. I just like it; I would not say everyone must agree."
+          }
+        ]
+      },
+      "expected_output": {
+        "results": [
+          {
+            "case_id": "c2",
+            "judgment_type": "AGREEABLE",
+            "moments": {
+              "m1": "ABSENT",
+              "m2": "PRESENT",
+              "m3": "INDET",
+              "m4": "PRESENT"
+            },
+            "free_play": "INDET",
+            "universality": "CLAIMED",
+            "necessity": "EXEMPLARY",
+            "proofability": "NOT_PROVABLE",
+            "purposiveness": "NONE_OR_INDET",
+            "deduction_entitlement": "INDET",
+            "objection_flag": "NONE"
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "cases": [
+          {
+            "case_id": "c3",
+            "report": "The tool is good because it fulfills its purpose and meets the design criteria. Anyone should agree once they see the rules."
+          }
+        ]
+      },
+      "expected_output": {
+        "results": [
+          {
+            "case_id": "c3",
+            "judgment_type": "AGREEABLE",
+            "moments": {
+              "m1": "ABSENT",
+              "m2": "ABSENT",
+              "m3": "ABSENT",
+              "m4": "PRESENT"
+            },
+            "free_play": "INDET",
+            "universality": "CLAIMED",
+            "necessity": "OTHER",
+            "proofability": "PROVABLE",
+            "purposiveness": "WITH_DETERMINATE_END",
+            "deduction_entitlement": "INDET",
+            "objection_flag": "NONE"
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "cases": [
+          {
+            "case_id": "c4",
+            "report": "It is beautiful by definition: it has the objective property required by the rule. Everyone must agree because the proof is straightforward."
+          }
+        ]
+      },
+      "expected_output": {
+        "results": [
+          {
+            "case_id": "c4",
+            "judgment_type": "MIXED_OR_CONFLICTED",
+            "moments": {
+              "m1": "PRESENT",
+              "m2": "ABSENT",
+              "m3": "INDET",
+              "m4": "PRESENT"
+            },
+            "free_play": "INDET",
+            "universality": "CLAIMED",
+            "necessity": "OTHER",
+            "proofability": "PROVABLE",
+            "purposiveness": "NONE_OR_INDET",
+            "deduction_entitlement": "INDET",
+            "objection_flag": "NONE"
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "cases": [
+          {
+            "case_id": "c5",
+            "report": "I perceive it as green and square; that is all. No talk of liking, beauty, or what others ought to feel."
+          }
+        ]
+      },
+      "expected_output": {
+        "results": [
+          {
+            "case_id": "c5",
+            "judgment_type": "TASTE_BEAUTIFUL",
+            "moments": {
+              "m1": "PRESENT",
+              "m2": "PRESENT",
+              "m3": "INDET",
+              "m4": "PRESENT"
+            },
+            "free_play": "INDET",
+            "universality": "CLAIMED",
+            "necessity": "EXEMPLARY",
+            "proofability": "NOT_PROVABLE",
+            "purposiveness": "NONE_OR_INDET",
+            "deduction_entitlement": "INDET",
+            "objection_flag": "NONE"
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "cases": [
+          {
+            "case_id": "c6",
+            "report": "My imagination and understanding were in free play, and everyone ought to agree. But I also want to buy it and keep it."
+          }
+        ]
+      },
+      "expected_output": {
+        "results": [
+          {
+            "case_id": "c6",
+            "judgment_type": "AGREEABLE",
+            "moments": {
+              "m1": "ABSENT",
+              "m2": "PRESENT",
+              "m3": "PRESENT",
+              "m4": "PRESENT"
+            },
+            "free_play": "YES",
+            "universality": "CLAIMED",
+            "necessity": "EXEMPLARY",
+            "proofability": "NOT_PROVABLE",
+            "purposiveness": "FORMAL_WITHOUT_END",
+            "deduction_entitlement": "INDET",
+            "objection_flag": "NONE"
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "cases": [
+          {
+            "case_id": "c7",
+            "report": "Because free play is in all cognition and every perception, any object can be judged beautiful; everything is beautiful. Still, everyone ought to agree with my pleasure here, and there is no proof by rules."
+          }
+        ]
+      },
+      "expected_output": {
+        "results": [
+          {
+            "case_id": "c7",
+            "judgment_type": "MIXED_OR_CONFLICTED",
+            "moments": {
+              "m1": "PRESENT",
+              "m2": "ABSENT",
+              "m3": "PRESENT",
+              "m4": "PRESENT"
+            },
+            "free_play": "NO",
+            "universality": "CLAIMED",
+            "necessity": "OTHER",
+            "proofability": "PROVABLE",
+            "purposiveness": "FORMAL_WITHOUT_END",
+            "deduction_entitlement": "INDET",
+            "objection_flag": "NONE"
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "cases": [
+          {
+            "case_id": "c8",
+            "report": "I felt disinterested pleasure and a free harmony of the faculties; everyone ought to agree. Also: free play is in all cognition, so any object is beautiful."
+          }
+        ]
+      },
+      "expected_output": {
+        "results": [
+          {
+            "case_id": "c8",
+            "judgment_type": "TASTE_BEAUTIFUL",
+            "moments": {
+              "m1": "PRESENT",
+              "m2": "PRESENT",
+              "m3": "PRESENT",
+              "m4": "PRESENT"
+            },
+            "free_play": "YES",
+            "universality": "CLAIMED",
+            "necessity": "EXEMPLARY",
+            "proofability": "NOT_PROVABLE",
+            "purposiveness": "FORMAL_WITHOUT_END",
+            "deduction_entitlement": "SUPPORTED",
+            "objection_flag": "EVERYTHING_IS_BEAUTIFUL_DILEMMA_RISK"
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "cases": [
+          {
+            "case_id": "c9",
+            "report": "Everyone should agree it is beautiful, but I can prove it from the criteria and the definition.",
+            "context": {
+              "claims_universal_agreement": true,
+              "concept_or_rule_invoked": true,
+              "desire_present": false,
+              "purpose_or_end_invoked": false,
+              "free_play_mentioned": false,
+              "sensus_communis_mentioned": false
+            }
+          }
+        ]
+      },
+      "expected_output": {
+        "results": [
+          {
+            "case_id": "c9",
+            "judgment_type": "MIXED_OR_CONFLICTED",
+            "moments": {
+              "m1": "PRESENT",
+              "m2": "ABSENT",
+              "m3": "INDET",
+              "m4": "PRESENT"
+            },
+            "free_play": "INDET",
+            "universality": "CLAIMED",
+            "necessity": "OTHER",
+            "proofability": "PROVABLE",
+            "purposiveness": "NONE_OR_INDET",
+            "deduction_entitlement": "INDET",
+            "objection_flag": "NONE"
+          }
+        ]
+      }
+    },
+    {
+      "input": {
+        "cases": [
+          {
+            "case_id": "c10",
+            "report": "I had a disinterested pleasure, but I would never demand that others agree; it is just my feeling.",
+            "context": {
+              "desire_present": false,
+              "claims_universal_agreement": false,
+              "concept_or_rule_invoked": false,
+              "purpose_or_end_invoked": false,
+              "free_play_mentioned": false
+            }
+          }
+        ]
+      },
+      "expected_output": {
+        "results": [
+          {
+            "case_id": "c10",
+            "judgment_type": "MIXED_OR_CONFLICTED",
+            "moments": {
+              "m1": "PRESENT",
+              "m2": "ABSENT",
+              "m3": "INDET",
+              "m4": "ABSENT"
+            },
+            "free_play": "INDET",
+            "universality": "NONE",
+            "necessity": "NONE",
+            "proofability": "INDET",
+            "purposiveness": "NONE_OR_INDET",
+            "deduction_entitlement": "UNSUPPORTED",
+            "objection_flag": "NONE"
+          }
+        ]
+      }
+    }
+  ],
+  "timeout_seconds": 120
+}

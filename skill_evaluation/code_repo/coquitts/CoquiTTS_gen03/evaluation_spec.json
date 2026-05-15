@@ -1,0 +1,30 @@
+{
+  "task_id": "CoquiTTS_gen03",
+  "evaluation_type": "heuristic",
+  "output_kind": "audio",
+  "task_family": "artifact_generation",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "audio_open",
+    "sample_rate",
+    "duration_range"
+  ],
+  "thresholds": {
+    "sample_rate": 22050,
+    "channels": 1,
+    "min_duration_per_char": 0.08,
+    "max_duration_per_char": 0.15,
+    "min_rms_db": -60,
+    "min_spectral_energy_300_800": 0.01,
+    "min_spectral_energy_800_2500": 0.01
+  },
+  "required_outputs": [
+    "spanish_speech.wav"
+  ],
+  "pass_input_dir": false,
+  "notes": "Heuristic evaluation validates WAV format compliance (22050 Hz, mono), duration proportional to Spanish text length (0.08-0.15 sec/char), non-silence via RMS threshold, and spectral energy in Spanish vowel formant ranges (F1: 300-800 Hz, F2: 800-2500 Hz). Language-specific pronunciation cannot be deterministically verified without reference audio or ASR, but structural audio properties confirm successful synthesis."
+}

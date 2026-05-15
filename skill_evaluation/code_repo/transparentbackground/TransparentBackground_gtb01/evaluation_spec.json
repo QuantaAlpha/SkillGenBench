@@ -1,0 +1,26 @@
+{
+  "task_id": "TransparentBackground_gtb01",
+  "evaluation_type": "groundtruth",
+  "output_kind": "image",
+  "task_family": "artifact_transform",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/TransparentBackground_01/gt.png",
+  "reference_type": "exact",
+  "reference_strategy": "existing_groundtruth",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "image_open",
+    "image_dimensions",
+    "ssim",
+    "psnr"
+  ],
+  "thresholds": {
+    "ssim": 0.95,
+    "psnr": 30.0
+  },
+  "required_outputs": [
+    "transparent_background.png"
+  ],
+  "pass_input_dir": false,
+  "notes": "Background removal task with transparent PNG output. Ground truth reference should be a PNG with transparency. SSIM and PSNR thresholds account for minor variations in background removal algorithms. Image dimensions check ensures output matches expected resolution and has alpha channel for transparency."
+}

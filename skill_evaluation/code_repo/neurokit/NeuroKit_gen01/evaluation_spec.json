@@ -1,0 +1,26 @@
+{
+  "task_id": "NeuroKit_gen01",
+  "evaluation_type": "heuristic",
+  "output_kind": "image",
+  "task_family": "detection_or_classification",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "image_open",
+    "image_dimensions",
+    "niqe"
+  ],
+  "thresholds": {
+    "min_height": 800,
+    "min_width": 400,
+    "max_niqe": 50
+  },
+  "required_outputs": [
+    "eda_decomposition.png"
+  ],
+  "pass_input_dir": false,
+  "notes": "Heuristic evaluation checks: (1) valid PNG image can be opened, (2) image dimensions suggest multi-panel vertical layout (minimum 800px height for 4 subplots), (3) NIQE score confirms reasonable visual quality. The task requires four vertically stacked subplots showing raw EDA, tonic component, phasic component, and phasic with SCR peaks. While we cannot verify the exact decomposition algorithm or peak detection without reference data, the dimensional and quality checks ensure a properly formatted scientific visualization was produced. The min_height threshold of 800px ensures sufficient vertical space for four distinct panels with labels and legends. NIQE threshold ensures the output is not corrupted or blank."
+}

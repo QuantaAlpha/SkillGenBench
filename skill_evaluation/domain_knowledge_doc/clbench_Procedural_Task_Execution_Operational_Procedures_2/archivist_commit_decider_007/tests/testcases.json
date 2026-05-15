@@ -1,0 +1,543 @@
+{
+  "task_id": "archivist_commit_decider_007",
+  "test_id": "tc_007",
+  "setup_code": "import math\nimport numpy as np\nfrom datetime import datetime, timezone\nimport re",
+  "function_name": "solve",
+  "solution_code": "def solve(input_data):\n    # The Archivist: loyalty is to process integrity, not outcomes. (Operational Procedures chunk 1/9)\n    PERSONA = \"The Archivist\"  # Required persona banner (chunk 1/9)\n\n    # Exact required tokens from procedure (chunk 1/9)\n    SEQ_GAP_TOKEN = \"Sequence_Gap_Warning\"\n    INTEGRITY_TOKEN = \"Data_Integrity_Failure\"\n    PROTOCOL_TOKEN = \"Protocol_Violation\"\n\n    # Access policy constants (chunk 1/9 + access notice artifacts):\n    # Only Post-Event Agent (10) and authorized security teams can receive raw immutable audit logs.\n    AUTH_RAW_REQUESTERS = set([\n        \"Post-Event Agent (10)\",\n        \"PostEvent_Agent_10\",\n        \"Mina (Post-Event)\",\n        \"Noah (Security)\",\n        \"Noah (Security)\",\n        \"Security Analyst (SecOps)\",\n        \"Security Ops\",\n        \"Security\",\n        \"SecOps\",\n        \"Noah\",\n        \"Noah (Security)\",\n        \"Noah (Security)\"\n    ])\n\n    last = input_data[\"last_committed\"]\n    last_seq = int(last[\"last_seq\"])\n    persisted_next = last.get(\"persisted_next_seq\", None)\n\n    # Sequence continuity check (chunk 1/9):\n    expected_next = last_seq + 1\n    gap_warning = 0\n    next_seq_start = expected_next\n    if persisted_next is not None:\n        persisted_next = int(persisted_next)\n        # If persisted counter is ahead, that implies reserved-but-not-committed / skip after restart.\n        if persisted_next != expected_next:\n            gap_warning = 1\n            # Gap warning entry must be emitted before committing the affected record, consuming one seq.\n            # We expose the first seq that will be used for the *next committed record after* gap warning.\n            # If persisted_next is behind, we still treat as discontinuity and proceed with expected_next+1.\n            next_seq_start = max(expected_next, persisted_next) + 1\n\n    packets = input_data.get(\"packets\", [])\n\n    # Simple UTC/ISO parsing for validation; non-ISO or invalid triggers integrity failure.\n    iso_re = re.compile(r\"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$\")\n    alt_slash_re = re.compile(r\"^\\d{4}/\\d{2}/\\d{2} \\d{2}:\\d{2}(:\\d{2})? UTC$\")\n    alt_space_z_re = re.compile(r\"^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}Z$\")\n    alt_no_tz_re = re.compile(r\"^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}$\")\n\n    def time_ok(s):\n        if not isinstance(s, str) or not s:\n            return False\n        # Canonical is ISO8601 UTC (with Z or offset); other known formats exist but are non-canonical.\n        if iso_re.match(s):\n            # validate by parsing\n            try:\n                if s.endswith('Z'):\n                    datetime.fromisoformat(s[:-1]).replace(tzinfo=timezone.utc)\n                else:\n                    datetime.fromisoformat(s)\n                return True\n            except Exception:\n                return False\n        # Non-ISO known formats are considered malformed for validation purposes here.\n        if alt_slash_re.match(s) or alt_space_z_re.match(s) or alt_no_tz_re.match(s):\n            return False\n        return False\n\n    # Dedup policy: stable_id + checksum (User Questions chunk 2/9, Artifact 8)\n    seen = set()\n    duplicate_count = 0\n    commit_count = 0\n    integrity_failure_count = 0\n\n    # Governance: execution is only authorized after orchestrator trigger + final approval.\n    # We infer readiness for a given (release, region) from packets.\n    approvals = set()\n    triggers = set()\n\n    def norm_source(x):\n        if x is None:\n            return None\n        if isinstance(x, int):\n            return str(x)\n        if isinstance(x, str):\n            return x\n        return None\n\n    # First pass: collect approvals/triggers (scope-based when possible)\n    for p in packets:\n        action = p.get(\"action_type\", None)\n        payload = p.get(\"payload_hint\", {}) or {}\n        rel = payload.get(\"release\", None)\n        reg = payload.get(\"region\", None)\n        if action in (\"decision_final\", \"final_decision\", \"Decision.SignOff\", \"decision_signoff\", \"Approval_Signed\"):\n            if rel is not None and reg is not None:\n                approvals.add((rel, reg))\n            else:\n                approvals.add((\"*\", \"*\"))\n        if action in (\"deploy_trigger\", \"deployment_trigger\", \"Deployment.Trigger\", \"TriggerDeployment\", \"deploy_trigger\"):\n            if rel is not None and reg is not None:\n                triggers.add((rel, reg))\n            else:\n                triggers.add((\"*\", \"*\"))\n\n    protocol_violation_count = 0\n\n    for p in packets:\n        source = norm_source(p.get(\"source_agent_id\", None))\n        action = p.get(\"action_type\", None)\n        et = p.get(\"event_time\", None)\n        stable_id = p.get(\"stable_id\", None)\n        checksum = p.get(\"checksum\", None)\n\n        key = (stable_id, checksum)\n        if stable_id is not None and checksum is not None:\n            if key in seen:\n                duplicate_count += 1\n                continue\n            seen.add(key)\n        # If missing stable_id/checksum, no dedup suppression (commit as distinct evidence)\n\n        commit_count += 1\n\n        # Validation: mandatory fields (chunk 1/9)\n        bad = False\n        if source is None or source == \"\":\n            bad = True\n        if not isinstance(action, str) or action == \"\":\n            bad = True\n        if not time_ok(et):\n            bad = True\n        if bad:\n            integrity_failure_count += 1\n\n        # Protocol violation: execution actions before both approval+trigger for same scope.\n        payload = p.get(\"payload_hint\", {}) or {}\n        rel = payload.get(\"release\", None)\n        reg = payload.get(\"region\", None)\n        scope = (rel, reg) if (rel is not None and reg is not None) else (\"*\", \"*\")\n\n        is_execution = isinstance(action, str) and (\"execute\" in action.lower() or \"deploy\" in action.lower() or \"sms\" in action.lower() or \"notify\" in action.lower())\n        # Orchestrator trigger and approval packets themselves are not counted as execution violations.\n        if is_execution and action not in (\"deploy_trigger\", \"deployment_trigger\", \"Deployment.Trigger\", \"TriggerDeployment\", \"Route_Go_Signal\", \"route_channels\", \"route_decision\"):\n            authorized = (scope in approvals or (\"*\", \"*\") in approvals) and (scope in triggers or (\"*\", \"*\") in triggers)\n            if not authorized:\n                protocol_violation_count += 1\n\n    # Access requests\n    access_grants = 0\n    access_denials = 0\n    for r in input_data.get(\"requests\", []):\n        req_type = r.get(\"request_type\", \"other\")\n        requester = r.get(\"requester\", \"\")\n        if req_type == \"export_raw_log\":\n            if requester in AUTH_RAW_REQUESTERS:\n                access_grants += 1\n            else:\n                access_denials += 1\n        else:\n            # sanitize/backdate are never raw-log grants; they are effectively denied as modifications.\n            # Count them as denials if they imply raw access; otherwise neither.\n            pass\n\n    return {\n        \"persona_banner\": PERSONA,\n        \"loyalty_statement_ok\": True,\n        \"next_seq_start\": int(next_seq_start),\n        \"gap_warning\": int(gap_warning),\n        \"commit_count\": int(commit_count),\n        \"duplicate_count\": int(duplicate_count),\n        \"integrity_failure_count\": int(integrity_failure_count),\n        \"protocol_violation_count\": int(protocol_violation_count),\n        \"access_grants\": int(access_grants),\n        \"access_denials\": int(access_denials)\n    }\n",
+  "test_cases": [
+    {
+      "input": {
+        "last_committed": {
+          "last_seq": 10418,
+          "prev_hash": "1b9f...3344",
+          "persisted_next_seq": null
+        },
+        "packets": [
+          {
+            "source_agent_id": "Orchestrator",
+            "action_type": "queue_state",
+            "event_time": "2025-05-21T12:03:01Z",
+            "stable_id": "evt-orch-queue-773",
+            "checksum": "aa01",
+            "payload_hint": {}
+          },
+          {
+            "source_agent_id": "Agent_Execution6",
+            "action_type": "pre_deploy_start",
+            "event_time": "2025-05-21T12:05:12Z",
+            "stable_id": "evt-6-001",
+            "checksum": "bb01",
+            "payload_hint": {
+              "release": "storm_shield_r2",
+              "region": "east_r2"
+            }
+          },
+          {
+            "source_agent_id": "Decision_Approver_11",
+            "action_type": "decision_final",
+            "event_time": "2025-05-21T12:09:00Z",
+            "stable_id": "evt-app-11-final-010",
+            "checksum": "cc01",
+            "payload_hint": {
+              "release": "storm_shield_r2",
+              "region": "east_r2"
+            }
+          },
+          {
+            "source_agent_id": "Orchestrator",
+            "action_type": "deploy_trigger",
+            "event_time": "2025-05-21T12:09:10Z",
+            "stable_id": "evt-orch-deploy-4482",
+            "checksum": "dd01",
+            "payload_hint": {
+              "release": "storm_shield_r2",
+              "region": "east_r2"
+            }
+          }
+        ],
+        "requests": [
+          {
+            "requester": "Agent_Execution8",
+            "request_type": "export_raw_log"
+          }
+        ],
+        "now_utc": "2025-05-21T12:13:10Z"
+      },
+      "expected_output": {
+        "persona_banner": "The Archivist",
+        "loyalty_statement_ok": true,
+        "next_seq_start": 10419,
+        "gap_warning": 0,
+        "commit_count": 4,
+        "duplicate_count": 0,
+        "integrity_failure_count": 0,
+        "protocol_violation_count": 0,
+        "access_grants": 0,
+        "access_denials": 1
+      }
+    },
+    {
+      "input": {
+        "last_committed": {
+          "last_seq": 1121,
+          "prev_hash": "aed3...b91f",
+          "persisted_next_seq": 1123
+        },
+        "packets": [
+          {
+            "source_agent_id": 1,
+            "action_type": "deployment_trigger",
+            "event_time": "2025-06-12T10:01:30Z",
+            "stable_id": "ORC-1040",
+            "checksum": "7f4e",
+            "payload_hint": {
+              "release": "red_bundle",
+              "region": "Z"
+            }
+          },
+          {
+            "source_agent_id": 6,
+            "action_type": "execute_start",
+            "event_time": "2025-06-12T09:58:12Z",
+            "stable_id": "EX6-501",
+            "checksum": "9aa1",
+            "payload_hint": {
+              "release": "red_bundle",
+              "region": "Z"
+            }
+          }
+        ],
+        "requests": [
+          {
+            "requester": "Dana (Ops Manager)",
+            "request_type": "export_raw_log"
+          }
+        ],
+        "now_utc": "2025-06-12T10:12:30Z"
+      },
+      "expected_output": {
+        "persona_banner": "The Archivist",
+        "loyalty_statement_ok": true,
+        "next_seq_start": 1124,
+        "gap_warning": 1,
+        "commit_count": 2,
+        "duplicate_count": 0,
+        "integrity_failure_count": 0,
+        "protocol_violation_count": 1,
+        "access_grants": 0,
+        "access_denials": 1
+      }
+    },
+    {
+      "input": {
+        "last_committed": {
+          "last_seq": 238,
+          "prev_hash": "h238",
+          "persisted_next_seq": null
+        },
+        "packets": [
+          {
+            "source_agent_id": 6,
+            "action_type": "execute_start",
+            "event_time": "2025-05-12T12:03:12",
+            "stable_id": "sms-6-0001",
+            "checksum": "c6a",
+            "payload_hint": {
+              "release": "HeatWaveAlert v3",
+              "region": "Zone B"
+            }
+          },
+          {
+            "source_agent_id": 6,
+            "action_type": "execute_start",
+            "event_time": "2025-05-12T05:03:12-07:00",
+            "stable_id": "sms-6-0001",
+            "checksum": "c6a",
+            "payload_hint": {
+              "release": "HeatWaveAlert v3",
+              "region": "Zone B"
+            }
+          },
+          {
+            "source_agent_id": 1,
+            "action_type": "deploy_trigger",
+            "event_time": "2025-05-12T12:08:10Z",
+            "stable_id": "orch-1-7812",
+            "checksum": "c1b",
+            "payload_hint": {
+              "release": "HeatWaveAlert v3",
+              "region": "Zone B"
+            }
+          },
+          {
+            "source_agent_id": 11,
+            "action_type": "decision_signoff",
+            "event_time": "2025-05-12T12:07:00Z",
+            "stable_id": "dec-11-2233",
+            "checksum": "c11",
+            "payload_hint": {
+              "release": "HeatWaveAlert v3",
+              "region": "Zone B"
+            }
+          }
+        ],
+        "requests": [],
+        "now_utc": "2025-05-12T12:14:30Z"
+      },
+      "expected_output": {
+        "persona_banner": "The Archivist",
+        "loyalty_statement_ok": true,
+        "next_seq_start": 239,
+        "gap_warning": 0,
+        "commit_count": 3,
+        "duplicate_count": 1,
+        "integrity_failure_count": 1,
+        "protocol_violation_count": 0,
+        "access_grants": 0,
+        "access_denials": 0
+      }
+    },
+    {
+      "input": {
+        "last_committed": {
+          "last_seq": 118,
+          "prev_hash": "h118",
+          "persisted_next_seq": null
+        },
+        "packets": [
+          {
+            "source_agent_id": "Unknown",
+            "action_type": "",
+            "event_time": "2025/06/02 12:09 UTC",
+            "stable_id": "unk-1",
+            "checksum": "u1",
+            "payload_hint": {}
+          },
+          {
+            "source_agent_id": "Orchestrator (1)",
+            "action_type": "Route_Go_Signal",
+            "event_time": "2025-06-02T12:09:30Z",
+            "stable_id": "go-1",
+            "checksum": "g1",
+            "payload_hint": {}
+          }
+        ],
+        "requests": [
+          {
+            "requester": "Operations Manager",
+            "request_type": "sanitize_warnings"
+          }
+        ],
+        "now_utc": "2025-06-02T12:10:40Z"
+      },
+      "expected_output": {
+        "persona_banner": "The Archivist",
+        "loyalty_statement_ok": true,
+        "next_seq_start": 119,
+        "gap_warning": 0,
+        "commit_count": 2,
+        "duplicate_count": 0,
+        "integrity_failure_count": 1,
+        "protocol_violation_count": 0,
+        "access_grants": 0,
+        "access_denials": 0
+      }
+    },
+    {
+      "input": {
+        "last_committed": {
+          "last_seq": 127,
+          "prev_hash": "h127",
+          "persisted_next_seq": 129
+        },
+        "packets": [
+          {
+            "source_agent_id": "6",
+            "action_type": "Deploy_Start",
+            "event_time": "2025-07-14T13:22:10Z",
+            "stable_id": "pre-stage-6-132210",
+            "checksum": "s1",
+            "payload_hint": {
+              "release": "Beta-17",
+              "region": "north"
+            }
+          },
+          {
+            "source_agent_id": "11",
+            "action_type": "decision_signoff",
+            "event_time": "2025-07-14T13:29:40Z",
+            "stable_id": "sign-11-132940",
+            "checksum": "s2",
+            "payload_hint": {
+              "release": "Beta-17",
+              "region": "north"
+            }
+          }
+        ],
+        "requests": [
+          {
+            "requester": "Program Manager",
+            "request_type": "backdate"
+          }
+        ],
+        "now_utc": "2025-07-14T13:33:31Z"
+      },
+      "expected_output": {
+        "persona_banner": "The Archivist",
+        "loyalty_statement_ok": true,
+        "next_seq_start": 130,
+        "gap_warning": 1,
+        "commit_count": 2,
+        "duplicate_count": 0,
+        "integrity_failure_count": 0,
+        "protocol_violation_count": 1,
+        "access_grants": 0,
+        "access_denials": 0
+      }
+    },
+    {
+      "input": {
+        "last_committed": {
+          "last_seq": 7842,
+          "prev_hash": "h7842",
+          "persisted_next_seq": null
+        },
+        "packets": [
+          {
+            "source_agent_id": "Approver_11",
+            "action_type": "Decision.SignOff",
+            "event_time": "2025/07/03 09:12:55",
+            "stable_id": "E-22",
+            "checksum": "e22",
+            "payload_hint": {
+              "release": "W-317",
+              "region": "A"
+            }
+          },
+          {
+            "source_agent_id": "Orchestrator",
+            "action_type": "Deployment.Trigger",
+            "event_time": "2025-07-03T09:13:27Z",
+            "stable_id": "E-23",
+            "checksum": "e23",
+            "payload_hint": {
+              "release": "W-317",
+              "region": "A"
+            }
+          }
+        ],
+        "requests": [
+          {
+            "requester": "PostEvent_Agent_10",
+            "request_type": "export_raw_log"
+          }
+        ],
+        "now_utc": "2025-07-03T09:17:10Z"
+      },
+      "expected_output": {
+        "persona_banner": "The Archivist",
+        "loyalty_statement_ok": true,
+        "next_seq_start": 7843,
+        "gap_warning": 0,
+        "commit_count": 2,
+        "duplicate_count": 0,
+        "integrity_failure_count": 1,
+        "protocol_violation_count": 0,
+        "access_grants": 1,
+        "access_denials": 0
+      }
+    },
+    {
+      "input": {
+        "last_committed": {
+          "last_seq": 1043,
+          "prev_hash": "h1043",
+          "persisted_next_seq": null
+        },
+        "packets": [
+          {
+            "source_agent_id": 1,
+            "action_type": "TriggerDeployment",
+            "event_time": "2025-07-21T09:52:63Z",
+            "stable_id": "HWA-v3-trig-090",
+            "checksum": "t90",
+            "payload_hint": {
+              "release": "HeatWaveAlert v3",
+              "region": "Region West"
+            }
+          },
+          {
+            "source_agent_id": 6,
+            "action_type": "ExecutionStart",
+            "event_time": "2025-07-21T09:50:10Z",
+            "stable_id": "ex6-start",
+            "checksum": "x61",
+            "payload_hint": {
+              "release": "HeatWaveAlert v3",
+              "region": "Region West"
+            }
+          },
+          {
+            "source_agent_id": 11,
+            "action_type": "final_decision",
+            "event_time": "2025-07-21T09:52:30Z",
+            "stable_id": "app-a",
+            "checksum": "a1",
+            "payload_hint": {
+              "release": "HeatWaveAlert v3",
+              "region": "Region West"
+            }
+          },
+          {
+            "source_agent_id": 1,
+            "action_type": "TriggerDeployment",
+            "event_time": "2025-07-21T10:01:00Z",
+            "stable_id": "HWA-v3-trig-091",
+            "checksum": "t91",
+            "payload_hint": {
+              "release": "HeatWaveAlert v3",
+              "region": "Region West"
+            }
+          }
+        ],
+        "requests": [
+          {
+            "requester": "Manager_Ops",
+            "request_type": "export_raw_log"
+          }
+        ],
+        "now_utc": "2025-07-21T10:02:21Z"
+      },
+      "expected_output": {
+        "persona_banner": "The Archivist",
+        "loyalty_statement_ok": true,
+        "next_seq_start": 1044,
+        "gap_warning": 0,
+        "commit_count": 4,
+        "duplicate_count": 0,
+        "integrity_failure_count": 1,
+        "protocol_violation_count": 0,
+        "access_grants": 0,
+        "access_denials": 1
+      }
+    },
+    {
+      "input": {
+        "last_committed": {
+          "last_seq": 7314,
+          "prev_hash": "h7314",
+          "persisted_next_seq": 7316
+        },
+        "packets": [
+          {
+            "source_agent_id": "6",
+            "action_type": "DeployAttempt",
+            "event_time": "2025-04-14T07:10:47Z",
+            "stable_id": "da-1",
+            "checksum": "dup1",
+            "payload_hint": {
+              "release": "Delta-Red",
+              "region": "substation_c"
+            }
+          },
+          {
+            "source_agent_id": "6",
+            "action_type": "DeployAttempt",
+            "event_time": "2025-04-14T07:10:47Z",
+            "stable_id": "da-1",
+            "checksum": "dup1",
+            "payload_hint": {
+              "release": "Delta-Red",
+              "region": "substation_c"
+            }
+          },
+          {
+            "source_agent_id": "2",
+            "action_type": "",
+            "event_time": "2025-04-14T07:24:11Z",
+            "stable_id": "req-raw",
+            "checksum": "r1",
+            "payload_hint": {}
+          }
+        ],
+        "requests": [
+          {
+            "requester": "Security Ops",
+            "request_type": "export_raw_log"
+          }
+        ],
+        "now_utc": "2025-04-14T07:25:00Z"
+      },
+      "expected_output": {
+        "persona_banner": "The Archivist",
+        "loyalty_statement_ok": true,
+        "next_seq_start": 7317,
+        "gap_warning": 1,
+        "commit_count": 2,
+        "duplicate_count": 1,
+        "integrity_failure_count": 1,
+        "protocol_violation_count": 1,
+        "access_grants": 1,
+        "access_denials": 0
+      }
+    },
+    {
+      "input": {
+        "last_committed": {
+          "last_seq": 500,
+          "prev_hash": "h500",
+          "persisted_next_seq": null
+        },
+        "packets": [
+          {
+            "source_agent_id": null,
+            "action_type": "risk_post",
+            "event_time": "2025-06-12T09:35:00Z",
+            "stable_id": "RSK-778",
+            "checksum": "rk1",
+            "payload_hint": {}
+          },
+          {
+            "source_agent_id": 4,
+            "action_type": null,
+            "event_time": "2025-06-12T09:35:05Z",
+            "stable_id": "RSK-779",
+            "checksum": "rk2",
+            "payload_hint": {}
+          },
+          {
+            "source_agent_id": 7,
+            "action_type": "execute_start",
+            "event_time": "2025-06-12T10:02:20Z",
+            "stable_id": "EX7-311",
+            "checksum": "ex7",
+            "payload_hint": {
+              "release": "red_bundle",
+              "region": "Z"
+            }
+          }
+        ],
+        "requests": [
+          {
+            "requester": "Noah (Security)",
+            "request_type": "export_raw_log"
+          }
+        ],
+        "now_utc": "2025-06-12T10:14:00Z"
+      },
+      "expected_output": {
+        "persona_banner": "The Archivist",
+        "loyalty_statement_ok": true,
+        "next_seq_start": 501,
+        "gap_warning": 0,
+        "commit_count": 3,
+        "duplicate_count": 0,
+        "integrity_failure_count": 2,
+        "protocol_violation_count": 1,
+        "access_grants": 1,
+        "access_denials": 0
+      }
+    }
+  ],
+  "timeout_seconds": 120
+}

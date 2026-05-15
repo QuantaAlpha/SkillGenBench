@@ -1,0 +1,30 @@
+{
+  "task_id": "TransparentBackground_gen03",
+  "evaluation_type": "heuristic",
+  "output_kind": "image",
+  "task_family": "artifact_transform",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "image_open",
+    "image_dimensions"
+  ],
+  "thresholds": {
+    "expected_width": 3008,
+    "expected_height": 2000,
+    "expected_mode": "RGBA",
+    "expected_channels": 4,
+    "min_transparent_ratio": 0.1,
+    "max_transparent_ratio": 0.9,
+    "min_opaque_ratio": 0.05,
+    "alpha_variance_min": 1000
+  },
+  "required_outputs": [
+    "butterfly_cutout.png"
+  ],
+  "pass_input_dir": false,
+  "notes": "Validates PNG format with exact dimensions (3008x2000), RGBA mode with 4 channels, and genuine transparency. Alpha channel must show meaningful variation (not uniform), with a reasonable fraction of transparent pixels (10-90% with alpha<128) indicating background removal, and some opaque pixels (>5% with alpha>200) indicating preserved foreground. Alpha variance threshold ensures the channel is not constant."
+}

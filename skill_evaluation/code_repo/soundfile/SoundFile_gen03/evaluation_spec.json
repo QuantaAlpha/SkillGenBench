@@ -1,0 +1,27 @@
+{
+  "task_id": "SoundFile_gen03",
+  "evaluation_type": "heuristic",
+  "output_kind": "audio",
+  "task_family": "artifact_generation",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/SoundFile_gen03/SoundFile_gen03_input.wav",
+  "reference_type": "input_file",
+  "reference_strategy": "compare_metadata_and_properties",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "audio_open",
+    "sample_rate",
+    "duration_range"
+  ],
+  "thresholds": {
+    "expected_channels": 1,
+    "expected_sample_rate": 44100,
+    "duration_tolerance_samples": 1,
+    "min_duration_seconds": 0.01
+  },
+  "required_outputs": [
+    "output.wav"
+  ],
+  "pass_input_dir": false,
+  "notes": "Evaluation must verify: (1) output.wav is a valid WAV file with exactly 1 channel, (2) sample rate matches input (44100 Hz), (3) duration matches input within 1 sample tolerance, (4) PCM subtype/bit depth matches input file, (5) file contains non-zero audio data. The reference file is the input file used for metadata comparison."
+}

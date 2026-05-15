@@ -1,0 +1,41 @@
+[task]
+task_id = "ScikitImage_gen05"
+source = "code_repo"
+repo_name = "ScikitImage"
+repo_slug = "scikitimage"
+collection_slug = "scikitimage"
+status = "enabled"
+status_reason = ""
+
+[runtime]
+docker_image = "light"
+needs_reference_repo = false
+reference_repo_name = ""
+
+[submission]
+kind = "script"
+target_file = ""
+
+[expected]
+output_file = "labeled_components.png"
+
+[context]
+input_dir = "context/input"
+docs_dir = "context/docs"
+
+[validation]
+tests_dir = "tests"
+runner = "tests/test.sh"
+expects_ctrf = true
+expects_reward = true
+
+[evaluation]
+type = "heuristic"
+output_kind = "image"
+reference_mode = "none"
+reference_relpath = ""
+
+[skill]
+scope = "task"
+default_method = "origin_good_skill"
+skill_supported = true

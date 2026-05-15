@@ -1,0 +1,14 @@
+{
+  "task_id": "Librosa_gen01",
+  "source": "code_repo",
+  "repo_name": "Librosa",
+  "repo_slug": "librosa",
+  "collection_slug": "librosa",
+  "skill_scope": "task",
+  "available_modes": [
+    "good_skill"
+  ],
+  "submission_kind": "script",
+  "submission_target_file": "",
+  "expected_output_file": "candidate_015_trimmed.wav",
+}

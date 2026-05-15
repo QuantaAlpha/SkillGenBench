@@ -1,0 +1,481 @@
+{
+  "task_id": "shark_warranty_safety_gate_001",
+  "test_id": "tc_001",
+  "setup_code": "import math\nimport numpy as np\n",
+  "function_name": "solve",
+  "solution_code": "def solve(input_data):\n    \"\"\"Warranty & Safety Gate for Shark cordless vacuum usage.\n\n    Document-specific constants are hardcoded per the provided manual/warranty text.\n    \"\"\"\n\n    model = input_data[\"model_code\"]\n    region = input_data[\"region\"]\n    job_sites = input_data.get(\"job_sites\", [])\n    equipment = input_data[\"equipment\"]\n    env = input_data[\"environment\"]\n    hist = input_data[\"maintenance_history\"]\n\n    issues = []\n\n    # --- Document constants ---\n    # Safety Data / Battery Pack section: allowed chargers (Rule 29)\n    ALLOWED_CHARGERS = [\"DK024-248080H-U\", \"YLS0243A-T248080\"]\n\n    # Battery Pack section: model-specific designated battery packs (Rule 38)\n    MODEL_TO_BATTERY = {\n        \"IZ531H\": \"XBATF620\",\n        \"IZ540H\": \"XBATF625\",\n        \"IZ541H\": \"XBATF625\",\n        \"IZ562H\": \"XBATR625\",\n    }\n\n    # Battery Pack section: temperature constraints (Rules 32-35)\n    STORE_MIN_C = 3.0\n    STORE_MAX_C = 40.0  # 104°F\n    OPERATE_MIN_C = 3.0  # \"DO NOT use or store it below 3°C\"\n    CHARGE_MIN_C = 5.0\n    CHARGE_MAX_C = 40.0  # 104°F (manual text shows a typo \"104°C\"; use stated 104°F)\n\n    # Maintenance section: filter cleaning minimums\n    PREMOTOR_MAX_DAYS = 30   # \"at least once a month\"\n    HEPA_MAX_DAYS = 365      # \"at least once a year\"\n\n    # Warranty section: region limitation\n    REGION_ALLOWED = {\"North America\"}\n\n    # Safety section: brand requirement (Rule 11)\n    REQUIRED_BRAND = \"Shark®\"\n\n    # Warranty exclusions: unauthorized repair persons (warranty exclusion #5)\n    AUTHORIZED_REPAIR = {\"authorized service\"}\n\n    # --- Region check (warranty exclusion #6) ---\n    if region not in REGION_ALLOWED:\n        issues.append(\"REGION_OUTSIDE_NA\")\n\n    # --- Equipment checks ---\n    if equipment.get(\"charger_model\") not in ALLOWED_CHARGERS:\n        issues.append(\"CHARGER_NOT_ALLOWED\")\n\n    required_batt = MODEL_TO_BATTERY.get(model)\n    if required_batt is None:\n        # Not in mapping provided by document excerpt; treat as incompatible for this tool.\n        required_batt = \"UNKNOWN_MODEL\"\n        issues.append(\"MODEL_UNKNOWN\")\n    else:\n        if equipment.get(\"battery_pack\") != required_batt:\n            issues.append(\"BATTERY_INCOMPATIBLE\")\n\n    if equipment.get(\"filters_brand\") != REQUIRED_BRAND:\n        issues.append(\"NON_SHARK_FILTERS\")\n\n    if equipment.get(\"accessories_brand\") != REQUIRED_BRAND:\n        issues.append(\"NON_SHARK_ACCESS\")\n\n    if equipment.get(\"repair_plan\") not in AUTHORIZED_REPAIR:\n        # Warranty exclusion: repair persons not authorized\n        issues.append(\"UNAUTH_REPAIR_PLAN\")\n\n    # --- Job site prohibited areas/materials/actions ---\n    prohibited_area_tags = {\n        \"Poorly lit areas\": \"AREA_POOR_LIGHT\",\n        \"Wet or damp surfaces\": \"AREA_WET_DAMP\",\n        \"Outdoor areas\": \"AREA_OUTDOOR\",\n        \"Spaces that are enclosed and may contain explosive or toxic fumes or vapors\": \"AREA_FUMES\",\n    }\n\n    prohibited_debris_tags = {\n        \"Liquids\": \"DEBRIS_LIQUIDS\",\n        \"Large objects\": \"DEBRIS_LARGE_OBJ\",\n        \"Hard or sharp objects\": \"DEBRIS_SHARP\",\n        \"Large quantities of dust\": \"DEBRIS_LARGE_DUST\",\n        \"Smoking or burning objects\": \"DEBRIS_BURNING\",\n        \"Flammable or combustible materials\": \"DEBRIS_FLAMMABLE\",\n        \"Toxic materials\": \"DEBRIS_TOXIC\",\n    }\n\n    prohibited_action_tags = {\n        \"Use as an attachment to power tools for dust collection\": \"ACTION_POWER_TOOL\",\n        \"Modify or attempt to repair\": \"ACTION_MODIFY_REPAIR\",\n        \"Wash non-filter parts\": \"ACTION_WATER_EXPOSURE\",\n        \"Cut brushroll material other than hair/fibers/string\": \"ACTION_BAD_BRUSH_CUT\",\n    }\n\n    for site in job_sites:\n        for c in site.get(\"conditions\", []):\n            if c in prohibited_area_tags:\n                issues.append(prohibited_area_tags[c])\n        for d in site.get(\"debris_profile\", []):\n            if d in prohibited_debris_tags:\n                issues.append(prohibited_debris_tags[d])\n        for a in site.get(\"requested_actions\", []):\n            if a in prohibited_action_tags:\n                issues.append(prohibited_action_tags[a])\n\n    # --- Temperature flags ---\n    op_ok = env.get(\"operate_temp_c\") is not None and env[\"operate_temp_c\"] >= OPERATE_MIN_C\n    store_ok = env.get(\"store_temp_c\") is not None and (STORE_MIN_C <= env[\"store_temp_c\"] <= STORE_MAX_C)\n    charge_ok = env.get(\"charge_temp_c\") is not None and (CHARGE_MIN_C <= env[\"charge_temp_c\"] <= CHARGE_MAX_C)\n\n    if not op_ok:\n        issues.append(\"TEMP_OPERATE_RANGE\")\n    if not store_ok:\n        issues.append(\"TEMP_STORE_RANGE\")\n    if not charge_ok:\n        issues.append(\"TEMP_CHARGE_RANGE\")\n\n    # --- Maintenance overdue (warranty misuse example: failure to perform required maintenance) ---\n    if hist.get(\"premotor_last_clean_days\", 0) > PREMOTOR_MAX_DAYS:\n        issues.append(\"MAINT_PREMOTOR_OVERDUE\")\n    if hist.get(\"hepa_last_clean_days\", 0) > HEPA_MAX_DAYS:\n        issues.append(\"MAINT_HEPA_OVERDUE\")\n\n    # Deduplicate while preserving order\n    seen = set()\n    issues = [x for x in issues if not (x in seen or seen.add(x))]\n\n    # --- Classification precedence ---\n    # Explicit void/disallowed triggers\n    VOID_CODES = {\n        \"REGION_OUTSIDE_NA\",\n        \"NON_SHARK_FILTERS\",\n        \"NON_SHARK_ACCESS\",\n        \"UNAUTH_REPAIR_PLAN\",\n        \"ACTION_MODIFY_REPAIR\",\n        \"ACTION_POWER_TOOL\",\n        \"DEBRIS_LIQUIDS\",\n        \"DEBRIS_LARGE_OBJ\",\n        \"DEBRIS_SHARP\",\n        \"DEBRIS_LARGE_DUST\",\n        \"DEBRIS_BURNING\",\n        \"DEBRIS_FLAMMABLE\",\n        \"DEBRIS_TOXIC\",\n        \"AREA_POOR_LIGHT\",\n        \"AREA_WET_DAMP\",\n        \"AREA_OUTDOOR\",\n        \"AREA_FUMES\",\n    }\n\n    # Charger/battery mismatch are unsafe/incorrect use; treat as not eligible for this gate.\n    VOID_CODES |= {\"CHARGER_NOT_ALLOWED\", \"BATTERY_INCOMPATIBLE\", \"MODEL_UNKNOWN\"}\n\n    RISK_ONLY_CODES = {\"TEMP_OPERATE_RANGE\", \"TEMP_STORE_RANGE\", \"TEMP_CHARGE_RANGE\", \"MAINT_PREMOTOR_OVERDUE\", \"MAINT_HEPA_OVERDUE\"}\n\n    if any(code in VOID_CODES for code in issues):\n        warranty_status = \"not_eligible\"\n    elif any(code in RISK_ONLY_CODES for code in issues):\n        warranty_status = \"at_risk\"\n    else:\n        warranty_status = \"eligible_if_follow_plan\"\n\n    return {\n        \"warranty_status\": warranty_status,\n        \"issues\": issues,\n        \"allowed_chargers\": ALLOWED_CHARGERS,\n        \"required_battery_pack\": required_batt,\n        \"temp_flags\": {\"op_ok\": op_ok, \"store_ok\": store_ok, \"charge_ok\": charge_ok},\n    }\n",
+  "test_cases": [
+    {
+      "input": {
+        "model_code": "IZ531H",
+        "region": "North America",
+        "job_sites": [
+          {
+            "conditions": [],
+            "debris_profile": [],
+            "requested_actions": []
+          }
+        ],
+        "equipment": {
+          "charger_model": "DK024-248080H-U",
+          "battery_pack": "XBATF620",
+          "filters_brand": "Shark®",
+          "accessories_brand": "Shark®",
+          "repair_plan": "authorized service"
+        },
+        "environment": {
+          "operate_temp_c": 20,
+          "store_temp_c": 20,
+          "charge_temp_c": 20
+        },
+        "maintenance_history": {
+          "premotor_last_clean_days": 10,
+          "hepa_last_clean_days": 100
+        }
+      },
+      "expected_output": {
+        "warranty_status": "eligible_if_follow_plan",
+        "issues": [],
+        "allowed_chargers": [
+          "DK024-248080H-U",
+          "YLS0243A-T248080"
+        ],
+        "required_battery_pack": "XBATF620",
+        "temp_flags": {
+          "op_ok": true,
+          "store_ok": true,
+          "charge_ok": true
+        }
+      }
+    },
+    {
+      "input": {
+        "model_code": "IZ540H",
+        "region": "North America",
+        "job_sites": [
+          {
+            "conditions": [],
+            "debris_profile": [],
+            "requested_actions": []
+          }
+        ],
+        "equipment": {
+          "charger_model": "DK024-248080H-U",
+          "battery_pack": "XBATF625",
+          "filters_brand": "Shark®",
+          "accessories_brand": "Shark®",
+          "repair_plan": "authorized service"
+        },
+        "environment": {
+          "operate_temp_c": 2.5,
+          "store_temp_c": 20,
+          "charge_temp_c": 20
+        },
+        "maintenance_history": {
+          "premotor_last_clean_days": 5,
+          "hepa_last_clean_days": 50
+        }
+      },
+      "expected_output": {
+        "warranty_status": "at_risk",
+        "issues": [
+          "TEMP_OPERATE_RANGE"
+        ],
+        "allowed_chargers": [
+          "DK024-248080H-U",
+          "YLS0243A-T248080"
+        ],
+        "required_battery_pack": "XBATF625",
+        "temp_flags": {
+          "op_ok": false,
+          "store_ok": true,
+          "charge_ok": true
+        }
+      }
+    },
+    {
+      "input": {
+        "model_code": "IZ541H",
+        "region": "North America",
+        "job_sites": [
+          {
+            "conditions": [],
+            "debris_profile": [],
+            "requested_actions": []
+          }
+        ],
+        "equipment": {
+          "charger_model": "YLS0243A-T248080",
+          "battery_pack": "XBATF625",
+          "filters_brand": "Shark®",
+          "accessories_brand": "Shark®",
+          "repair_plan": "authorized service"
+        },
+        "environment": {
+          "operate_temp_c": 20,
+          "store_temp_c": 41,
+          "charge_temp_c": 20
+        },
+        "maintenance_history": {
+          "premotor_last_clean_days": 31,
+          "hepa_last_clean_days": 366
+        }
+      },
+      "expected_output": {
+        "warranty_status": "at_risk",
+        "issues": [
+          "TEMP_STORE_RANGE",
+          "MAINT_PREMOTOR_OVERDUE",
+          "MAINT_HEPA_OVERDUE"
+        ],
+        "allowed_chargers": [
+          "DK024-248080H-U",
+          "YLS0243A-T248080"
+        ],
+        "required_battery_pack": "XBATF625",
+        "temp_flags": {
+          "op_ok": true,
+          "store_ok": false,
+          "charge_ok": true
+        }
+      }
+    },
+    {
+      "input": {
+        "model_code": "IZ562H",
+        "region": "North America",
+        "job_sites": [
+          {
+            "conditions": [],
+            "debris_profile": [],
+            "requested_actions": []
+          }
+        ],
+        "equipment": {
+          "charger_model": "DK024-248080H-U",
+          "battery_pack": "XBATR625",
+          "filters_brand": "Shark®",
+          "accessories_brand": "Shark®",
+          "repair_plan": "authorized service"
+        },
+        "environment": {
+          "operate_temp_c": 20,
+          "store_temp_c": 20,
+          "charge_temp_c": 4.9
+        },
+        "maintenance_history": {
+          "premotor_last_clean_days": 1,
+          "hepa_last_clean_days": 1
+        }
+      },
+      "expected_output": {
+        "warranty_status": "at_risk",
+        "issues": [
+          "TEMP_CHARGE_RANGE"
+        ],
+        "allowed_chargers": [
+          "DK024-248080H-U",
+          "YLS0243A-T248080"
+        ],
+        "required_battery_pack": "XBATR625",
+        "temp_flags": {
+          "op_ok": true,
+          "store_ok": true,
+          "charge_ok": false
+        }
+      }
+    },
+    {
+      "input": {
+        "model_code": "IZ531H",
+        "region": "North America",
+        "job_sites": [
+          {
+            "conditions": [],
+            "debris_profile": [],
+            "requested_actions": []
+          }
+        ],
+        "equipment": {
+          "charger_model": "ABC123",
+          "battery_pack": "XBATF620",
+          "filters_brand": "Shark®",
+          "accessories_brand": "Shark®",
+          "repair_plan": "authorized service"
+        },
+        "environment": {
+          "operate_temp_c": 20,
+          "store_temp_c": 20,
+          "charge_temp_c": 20
+        },
+        "maintenance_history": {
+          "premotor_last_clean_days": 10,
+          "hepa_last_clean_days": 10
+        }
+      },
+      "expected_output": {
+        "warranty_status": "not_eligible",
+        "issues": [
+          "CHARGER_NOT_ALLOWED"
+        ],
+        "allowed_chargers": [
+          "DK024-248080H-U",
+          "YLS0243A-T248080"
+        ],
+        "required_battery_pack": "XBATF620",
+        "temp_flags": {
+          "op_ok": true,
+          "store_ok": true,
+          "charge_ok": true
+        }
+      }
+    },
+    {
+      "input": {
+        "model_code": "IZ540H",
+        "region": "North America",
+        "job_sites": [
+          {
+            "conditions": [],
+            "debris_profile": [],
+            "requested_actions": []
+          }
+        ],
+        "equipment": {
+          "charger_model": "DK024-248080H-U",
+          "battery_pack": "XBATF620",
+          "filters_brand": "Shark®",
+          "accessories_brand": "Shark®",
+          "repair_plan": "authorized service"
+        },
+        "environment": {
+          "operate_temp_c": 20,
+          "store_temp_c": 20,
+          "charge_temp_c": 20
+        },
+        "maintenance_history": {
+          "premotor_last_clean_days": 10,
+          "hepa_last_clean_days": 10
+        }
+      },
+      "expected_output": {
+        "warranty_status": "not_eligible",
+        "issues": [
+          "BATTERY_INCOMPATIBLE"
+        ],
+        "allowed_chargers": [
+          "DK024-248080H-U",
+          "YLS0243A-T248080"
+        ],
+        "required_battery_pack": "XBATF625",
+        "temp_flags": {
+          "op_ok": true,
+          "store_ok": true,
+          "charge_ok": true
+        }
+      }
+    },
+    {
+      "input": {
+        "model_code": "IZ531H",
+        "region": "North America",
+        "job_sites": [
+          {
+            "conditions": [
+              "Wet or damp surfaces"
+            ],
+            "debris_profile": [
+              "Liquids"
+            ],
+            "requested_actions": []
+          }
+        ],
+        "equipment": {
+          "charger_model": "DK024-248080H-U",
+          "battery_pack": "XBATF620",
+          "filters_brand": "Shark®",
+          "accessories_brand": "Shark®",
+          "repair_plan": "authorized service"
+        },
+        "environment": {
+          "operate_temp_c": 20,
+          "store_temp_c": 20,
+          "charge_temp_c": 20
+        },
+        "maintenance_history": {
+          "premotor_last_clean_days": 10,
+          "hepa_last_clean_days": 10
+        }
+      },
+      "expected_output": {
+        "warranty_status": "not_eligible",
+        "issues": [
+          "AREA_WET_DAMP",
+          "DEBRIS_LIQUIDS"
+        ],
+        "allowed_chargers": [
+          "DK024-248080H-U",
+          "YLS0243A-T248080"
+        ],
+        "required_battery_pack": "XBATF620",
+        "temp_flags": {
+          "op_ok": true,
+          "store_ok": true,
+          "charge_ok": true
+        }
+      }
+    },
+    {
+      "input": {
+        "model_code": "IZ562H",
+        "region": "North America",
+        "job_sites": [
+          {
+            "conditions": [
+              "Poorly lit areas",
+              "Spaces that are enclosed and may contain explosive or toxic fumes or vapors"
+            ],
+            "debris_profile": [
+              "Flammable or combustible materials"
+            ],
+            "requested_actions": [
+              "Use as an attachment to power tools for dust collection"
+            ]
+          }
+        ],
+        "equipment": {
+          "charger_model": "YLS0243A-T248080",
+          "battery_pack": "XBATR625",
+          "filters_brand": "Shark®",
+          "accessories_brand": "Shark®",
+          "repair_plan": "authorized service"
+        },
+        "environment": {
+          "operate_temp_c": 20,
+          "store_temp_c": 20,
+          "charge_temp_c": 20
+        },
+        "maintenance_history": {
+          "premotor_last_clean_days": 10,
+          "hepa_last_clean_days": 10
+        }
+      },
+      "expected_output": {
+        "warranty_status": "not_eligible",
+        "issues": [
+          "AREA_POOR_LIGHT",
+          "AREA_FUMES",
+          "DEBRIS_FLAMMABLE",
+          "ACTION_POWER_TOOL"
+        ],
+        "allowed_chargers": [
+          "DK024-248080H-U",
+          "YLS0243A-T248080"
+        ],
+        "required_battery_pack": "XBATR625",
+        "temp_flags": {
+          "op_ok": true,
+          "store_ok": true,
+          "charge_ok": true
+        }
+      }
+    },
+    {
+      "input": {
+        "model_code": "IZ531H",
+        "region": "Europe",
+        "job_sites": [
+          {
+            "conditions": [],
+            "debris_profile": [],
+            "requested_actions": []
+          }
+        ],
+        "equipment": {
+          "charger_model": "DK024-248080H-U",
+          "battery_pack": "XBATF620",
+          "filters_brand": "Shark®",
+          "accessories_brand": "Shark®",
+          "repair_plan": "authorized service"
+        },
+        "environment": {
+          "operate_temp_c": 20,
+          "store_temp_c": 20,
+          "charge_temp_c": 20
+        },
+        "maintenance_history": {
+          "premotor_last_clean_days": 10,
+          "hepa_last_clean_days": 10
+        }
+      },
+      "expected_output": {
+        "warranty_status": "not_eligible",
+        "issues": [
+          "REGION_OUTSIDE_NA"
+        ],
+        "allowed_chargers": [
+          "DK024-248080H-U",
+          "YLS0243A-T248080"
+        ],
+        "required_battery_pack": "XBATF620",
+        "temp_flags": {
+          "op_ok": true,
+          "store_ok": true,
+          "charge_ok": true
+        }
+      }
+    },
+    {
+      "input": {
+        "model_code": "IZ541H",
+        "region": "North America",
+        "job_sites": [
+          {
+            "conditions": [],
+            "debris_profile": [],
+            "requested_actions": [
+              "Modify or attempt to repair",
+              "Cut brushroll material other than hair/fibers/string"
+            ]
+          }
+        ],
+        "equipment": {
+          "charger_model": "DK024-248080H-U",
+          "battery_pack": "XBATF625",
+          "filters_brand": "ThirdParty",
+          "accessories_brand": "Shark®",
+          "repair_plan": "self"
+        },
+        "environment": {
+          "operate_temp_c": 20,
+          "store_temp_c": 20,
+          "charge_temp_c": 20
+        },
+        "maintenance_history": {
+          "premotor_last_clean_days": 10,
+          "hepa_last_clean_days": 10
+        }
+      },
+      "expected_output": {
+        "warranty_status": "not_eligible",
+        "issues": [
+          "NON_SHARK_FILTERS",
+          "UNAUTH_REPAIR_PLAN",
+          "ACTION_MODIFY_REPAIR",
+          "ACTION_BAD_BRUSH_CUT"
+        ],
+        "allowed_chargers": [
+          "DK024-248080H-U",
+          "YLS0243A-T248080"
+        ],
+        "required_battery_pack": "XBATF625",
+        "temp_flags": {
+          "op_ok": true,
+          "store_ok": true,
+          "charge_ok": true
+        }
+      }
+    }
+  ],
+  "timeout_seconds": 120
+}

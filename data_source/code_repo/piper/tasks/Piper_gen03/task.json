@@ -1,0 +1,14 @@
+{
+  "task_id": "Piper_gen03",
+  "source": "code_repo",
+  "repo_name": "Piper",
+  "repo_slug": "piper",
+  "collection_slug": "piper",
+  "skill_scope": "task",
+  "available_modes": [
+    "good_skill"
+  ],
+  "submission_kind": "script",
+  "submission_target_file": "",
+  "expected_output_file": "planning.wav",
+}

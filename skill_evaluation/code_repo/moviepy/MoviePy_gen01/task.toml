@@ -1,0 +1,41 @@
+[task]
+task_id = "MoviePy_gen01"
+source = "code_repo"
+repo_name = "MoviePy"
+repo_slug = "moviepy"
+collection_slug = "moviepy"
+status = "enabled"
+status_reason = ""
+
+[runtime]
+docker_image = "light"
+needs_reference_repo = false
+reference_repo_name = ""
+
+[submission]
+kind = "script"
+target_file = ""
+
+[expected]
+output_file = "resized_output.mp4"
+
+[context]
+input_dir = "context/input"
+docs_dir = "context/docs"
+
+[validation]
+tests_dir = "tests"
+runner = "tests/test.sh"
+expects_ctrf = true
+expects_reward = true
+
+[evaluation]
+type = "heuristic"
+output_kind = "video"
+reference_mode = "none"
+reference_relpath = ""
+
+[skill]
+scope = "task"
+default_method = "origin_good_skill"
+skill_supported = true

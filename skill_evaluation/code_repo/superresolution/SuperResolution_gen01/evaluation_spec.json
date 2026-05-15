@@ -1,0 +1,31 @@
+{
+  "task_id": "SuperResolution_gen01",
+  "evaluation_type": "heuristic",
+  "output_kind": "image",
+  "task_family": "comparison",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "image_open",
+    "image_dimensions",
+    "niqe"
+  ],
+  "thresholds": {
+    "width": 512,
+    "height": 512,
+    "channels": 3,
+    "mode": "RGB",
+    "dtype": "uint8",
+    "min_pixel_value": 0,
+    "max_pixel_value": 255,
+    "niqe_max": 10.0
+  },
+  "required_outputs": [
+    "sr_noise_cancel.png"
+  ],
+  "pass_input_dir": false,
+  "notes": "Heuristic evaluation verifying: (1) valid PNG file that opens successfully, (2) exact dimensions of 512×512 pixels (4× upscale from 128×128 input), (3) RGB format with 3 channels and uint8 dtype, (4) pixel values within valid 0-255 range without clipping or NaN artifacts, (5) reasonable perceptual quality via NIQE no-reference metric. No ground truth comparison needed as the task focuses on format correctness and artifact-free upscaling rather than matching a specific reference output."
+}

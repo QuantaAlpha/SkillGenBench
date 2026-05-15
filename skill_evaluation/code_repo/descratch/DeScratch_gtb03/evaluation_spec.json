@@ -1,0 +1,26 @@
+{
+  "task_id": "DeScratch_gtb03",
+  "evaluation_type": "groundtruth",
+  "output_kind": "image",
+  "task_family": "artifact_transform",
+  "reference_mode": "directory",
+  "reference_relpath": "groundtruth/DeScratch_03/gt",
+  "reference_type": "exact",
+  "reference_strategy": "existing_groundtruth",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "image_open",
+    "ssim",
+    "psnr"
+  ],
+  "thresholds": {
+    "ssim": 0.85,
+    "psnr": 25.0,
+    "lpips": 0.15
+  },
+  "required_outputs": [
+    "output.png"
+  ],
+  "pass_input_dir": false,
+  "notes": "Image restoration task using DeScratch. Groundtruth reference exists in directory format. Added lpips for perceptual quality assessment and defined thresholds for quality metrics appropriate for scratch removal/restoration tasks."
+}

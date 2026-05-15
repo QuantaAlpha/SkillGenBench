@@ -1,0 +1,27 @@
+{
+  "task_id": "SuperResolution_gen03",
+  "evaluation_type": "groundtruth",
+  "output_kind": "image",
+  "task_family": "artifact_generation",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/SuperResolution_gen03/sr_output.png",
+  "reference_type": "image",
+  "reference_strategy": "existing_groundtruth",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "image_open",
+    "image_dimensions",
+    "ssim",
+    "psnr"
+  ],
+  "thresholds": {
+    "ssim_min": 0.99,
+    "psnr_min": 40.0
+  },
+  "required_outputs": [
+    "sr_output.png",
+    "sr_output.npy"
+  ],
+  "pass_input_dir": false,
+  "notes": "Task requires two outputs: sr_output.png (512×384 upscaled image) and sr_output.npy (uint8 array with shape (384, 512, 3)). The .npy file must contain the exact pixel data stored in the PNG (uint8, 0-255 range). Evaluation uses groundtruth comparison for the PNG with high SSIM/PSNR thresholds to ensure deterministic model output. Additional validation checks: (1) sr_output.npy exists and has correct shape (384, 512, 3) and dtype uint8, (2) pixel-wise exact match between loaded PNG data and .npy array (max absolute difference = 0). The high thresholds account for the deterministic nature of the pre-trained RDN PSNR model."
+}

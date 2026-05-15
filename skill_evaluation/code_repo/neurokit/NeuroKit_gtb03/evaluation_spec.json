@@ -1,0 +1,21 @@
+{
+  "task_id": "NeuroKit_gtb03",
+  "evaluation_type": "groundtruth",
+  "output_kind": "csv",
+  "task_family": "extraction",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/NeuroKit_03/gt.csv",
+  "reference_type": "exact",
+  "reference_strategy": "existing_groundtruth",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "csv_parse",
+    "csv_exact_match"
+  ],
+  "thresholds": {},
+  "required_outputs": [
+    "eog_metrics.csv"
+  ],
+  "pass_input_dir": false,
+  "notes": "Task requires EOG signal analysis using NeuroKit2 to extract Mean_Respiratory_Rate_BPM, Peak_Times_Seconds, and Number_of_Peaks. Output must be a CSV with columns containing list-formatted values. Ground truth file exists at groundtruth/NeuroKit_03/gt.csv for exact comparison."
+}

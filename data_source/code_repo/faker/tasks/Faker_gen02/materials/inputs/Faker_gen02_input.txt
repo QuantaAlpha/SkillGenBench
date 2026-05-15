@@ -1,0 +1,1 @@
+Generate student records for a university management system. 75 students with: student_id, first_name, last_name, email (academic format), date_of_birth, enrollment_date, graduation_date, major (bs_BA locale company name as department), GPA (decimal 2.0-4.0), credits_completed (integer 0-120), advisor_name, scholarship (boolean), dormitory (boolean), phone_number.

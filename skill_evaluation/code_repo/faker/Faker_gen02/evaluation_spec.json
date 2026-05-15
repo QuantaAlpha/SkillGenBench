@@ -1,0 +1,20 @@
+{
+  "task_id": "Faker_gen02",
+  "evaluation_type": "reference",
+  "output_kind": "text",
+  "task_family": "structured_generation",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/Faker_gen02/italian_names.txt",
+  "reference_type": "exact",
+  "reference_strategy": "faker_seeded_reference",
+  "reference_manifest_relpath": "groundtruth/Faker_gen02/reference_manifest.json",
+  "metrics": [
+    "normalized_exact_match"
+  ],
+  "thresholds": {},
+  "required_outputs": [
+    "italian_names.txt"
+  ],
+  "pass_input_dir": false,
+  "notes": "Reference produced by Faker('it_IT'), Faker.seed(12345), then 100 calls to fake.name(). Validation checks structural format, Italian locale characteristics, and byte-exact match against the seeded reference."
+}

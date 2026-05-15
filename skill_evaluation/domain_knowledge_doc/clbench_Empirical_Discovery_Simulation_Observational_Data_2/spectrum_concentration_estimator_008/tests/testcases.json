@@ -1,0 +1,469 @@
+{
+  "task_id": "spectrum_concentration_estimator_008",
+  "test_id": "tc_008",
+  "setup_code": "import math\nimport numpy as np",
+  "function_name": "solve",
+  "solution_code": "def solve(input_data):\n    import numpy as np\n    import math\n\n    wl = np.asarray(input_data['wavelength_nm'], dtype=float)\n    cal = input_data['calibration']\n    y_unknown = np.asarray(input_data['unknown_signal'], dtype=float)\n\n    flags = []\n\n    # Basic validation\n    if wl.ndim != 1 or y_unknown.ndim != 1 or wl.size != y_unknown.size:\n        return {\n            'concentration_uM': float('nan'),\n            'concentration_uncertainty_uM': float('nan'),\n            'fit': {'scale': float('nan'), 'baseline': float('nan'), 'rmse': float('nan'), 'r2': float('nan')},\n            'shape_ok': False,\n            'flags': ['invalid_input_shapes']\n        }\n    if len(cal) < 2:\n        return {\n            'concentration_uM': float('nan'),\n            'concentration_uncertainty_uM': float('nan'),\n            'fit': {'scale': float('nan'), 'baseline': float('nan'), 'rmse': float('nan'), 'r2': float('nan')},\n            'shape_ok': False,\n            'flags': ['insufficient_calibration']\n        }\n\n    # Document-specific constants (hardcoded)\n    # From procedure tolerance: normalized RMSE threshold for shape consistency\n    SHAPE_NRMSE_TOL = 0.05  # System Context + dataset QC rule (hardcoded)\n    # Minimum dynamic range (relative) required to assess shape\n    MIN_SHAPE_RANGE = 1e-6  # robustness constant\n\n    # Build calibration matrices\n    conc = np.array([float(d['concentration_uM']) for d in cal], dtype=float)\n    Y = np.vstack([np.asarray(d['signal'], dtype=float) for d in cal])  # (ncal, nwl)\n    if Y.shape[1] != wl.size:\n        return {\n            'concentration_uM': float('nan'),\n            'concentration_uncertainty_uM': float('nan'),\n            'fit': {'scale': float('nan'), 'baseline': float('nan'), 'rmse': float('nan'), 'r2': float('nan')},\n            'shape_ok': False,\n            'flags': ['calibration_grid_mismatch']\n        }\n\n    # Derive reference shape via per-wavelength linear regression: signal = a(λ)*c + b(λ)\n    # (multi-part rule: linear scaling + allow baseline)\n    Xc = np.column_stack([conc, np.ones_like(conc)])  # (ncal,2)\n    XtX = Xc.T @ Xc\n    try:\n        XtX_inv = np.linalg.inv(XtX)\n    except np.linalg.LinAlgError:\n        return {\n            'concentration_uM': float('nan'),\n            'concentration_uncertainty_uM': float('nan'),\n            'fit': {'scale': float('nan'), 'baseline': float('nan'), 'rmse': float('nan'), 'r2': float('nan')},\n            'shape_ok': False,\n            'flags': ['ill_conditioned_calibration']\n        }\n\n    Beta = XtX_inv @ (Xc.T @ Y)  # (2,nwl)\n    a = Beta[0, :]  # slope vs concentration => reference shape per 1 uM\n    b = Beta[1, :]  # intercept spectrum\n\n    # Fit unknown: y = s*a + k (constant baseline) + b (cal intercept already captured)\n    # We subtract b to remove calibration intercept shape, then fit remaining with (a, ones)\n    y_adj = y_unknown - b\n    Xu = np.column_stack([a, np.ones_like(a)])  # (nwl,2)\n\n    # Least squares\n    try:\n        params, residuals, rank, svals = np.linalg.lstsq(Xu, y_adj, rcond=None)\n    except Exception:\n        return {\n            'concentration_uM': float('nan'),\n            'concentration_uncertainty_uM': float('nan'),\n            'fit': {'scale': float('nan'), 'baseline': float('nan'), 'rmse': float('nan'), 'r2': float('nan')},\n            'shape_ok': False,\n            'flags': ['lstsq_failed']\n        }\n\n    scale = float(params[0])\n    baseline = float(params[1])\n\n    y_fit = scale * a + baseline + b\n    resid = y_unknown - y_fit\n\n    n = wl.size\n    p = 2\n    sse = float(np.sum(resid**2))\n    rmse = math.sqrt(sse / max(1, n - p))\n\n    # R^2\n    y_mean = float(np.mean(y_unknown))\n    sst = float(np.sum((y_unknown - y_mean)**2))\n    r2 = 1.0 - (sse / sst) if sst > 0 else 0.0\n\n    # Uncertainty: sigma^2 * (X^T X)^{-1}\n    XtX_u = Xu.T @ Xu\n    try:\n        XtX_u_inv = np.linalg.inv(XtX_u)\n        sigma2 = sse / max(1, n - p)\n        cov = sigma2 * XtX_u_inv\n        scale_se = float(math.sqrt(max(0.0, cov[0, 0])))\n    except np.linalg.LinAlgError:\n        scale_se = float('nan')\n        flags.append('ill_conditioned_unknown_fit')\n\n    concentration_uM = scale\n    concentration_uncertainty_uM = scale_se\n\n    # Shape deviation metric: NRMSE relative to fitted signal dynamic range\n    dyn = float(np.max(y_fit) - np.min(y_fit))\n    if dyn < MIN_SHAPE_RANGE:\n        nrmse = float('inf')\n        flags.append('low_dynamic_range')\n    else:\n        nrmse = rmse / dyn\n\n    shape_ok = bool(nrmse <= SHAPE_NRMSE_TOL)\n    if not shape_ok:\n        flags.append('shape_deviation')\n\n    # Range flag\n    cmin = float(np.min(conc))\n    cmax = float(np.max(conc))\n    if not (cmin <= concentration_uM <= cmax):\n        flags.append('concentration_out_of_calibration_range')\n\n    return {\n        'concentration_uM': float(concentration_uM),\n        'concentration_uncertainty_uM': float(concentration_uncertainty_uM),\n        'fit': {\n            'scale': float(scale),\n            'baseline': float(baseline),\n            'rmse': float(rmse),\n            'r2': float(r2)\n        },\n        'shape_ok': bool(shape_ok),\n        'flags': flags\n    }\n",
+  "test_cases": [
+    {
+      "input": {
+        "wavelength_nm": [
+          300,
+          320,
+          340,
+          360,
+          380,
+          400
+        ],
+        "calibration": [
+          {
+            "concentration_uM": 0.1,
+            "signal": [
+              0.04,
+              0.06,
+              0.1,
+              0.08,
+              0.05,
+              0.03
+            ]
+          },
+          {
+            "concentration_uM": 0.5,
+            "signal": [
+              0.2,
+              0.3,
+              0.5,
+              0.4,
+              0.25,
+              0.15
+            ]
+          },
+          {
+            "concentration_uM": 1.0,
+            "signal": [
+              0.4,
+              0.6,
+              1.0,
+              0.8,
+              0.5,
+              0.3
+            ]
+          }
+        ],
+        "unknown_signal": [
+          0.28,
+          0.42,
+          0.7,
+          0.56,
+          0.35,
+          0.21
+        ]
+      },
+      "expected_output": {
+        "concentration_uM": 0.7,
+        "concentration_uncertainty_uM": 1.7968764305780278e-16,
+        "fit": {
+          "scale": 0.7,
+          "baseline": 1.7238205983827968e-17,
+          "rmse": 1.0477500027681816e-16,
+          "r2": 1.0
+        },
+        "shape_ok": true,
+        "flags": []
+      }
+    },
+    {
+      "input": {
+        "wavelength_nm": [
+          300,
+          320,
+          340,
+          360,
+          380,
+          400
+        ],
+        "calibration": [
+          {
+            "concentration_uM": 0.1,
+            "signal": [
+              0.04,
+              0.06,
+              0.1,
+              0.08,
+              0.05,
+              0.03
+            ]
+          },
+          {
+            "concentration_uM": 0.5,
+            "signal": [
+              0.2,
+              0.3,
+              0.5,
+              0.4,
+              0.25,
+              0.15
+            ]
+          },
+          {
+            "concentration_uM": 1.0,
+            "signal": [
+              0.4,
+              0.6,
+              1.0,
+              0.8,
+              0.5,
+              0.3
+            ]
+          }
+        ],
+        "unknown_signal": [
+          0.33,
+          0.47,
+          0.75,
+          0.61,
+          0.4,
+          0.26
+        ]
+      },
+      "expected_output": {
+        "concentration_uM": 0.7,
+        "concentration_uncertainty_uM": 1.5787273127524393e-16,
+        "fit": {
+          "scale": 0.7,
+          "baseline": 0.05000000000000014,
+          "rmse": 9.205483015737869e-17,
+          "r2": 1.0
+        },
+        "shape_ok": true,
+        "flags": []
+      }
+    },
+    {
+      "input": {
+        "wavelength_nm": [
+          300,
+          320,
+          340,
+          360,
+          380,
+          400
+        ],
+        "calibration": [
+          {
+            "concentration_uM": 0.1,
+            "signal": [
+              0.04,
+              0.06,
+              0.1,
+              0.08,
+              0.05,
+              0.03
+            ]
+          },
+          {
+            "concentration_uM": 0.5,
+            "signal": [
+              0.2,
+              0.3,
+              0.5,
+              0.4,
+              0.25,
+              0.15
+            ]
+          },
+          {
+            "concentration_uM": 1.0,
+            "signal": [
+              0.4,
+              0.6,
+              1.0,
+              0.8,
+              0.5,
+              0.3
+            ]
+          }
+        ],
+        "unknown_signal": [
+          0.28,
+          0.42,
+          0.7,
+          0.56,
+          0.35,
+          0.41
+        ]
+      },
+      "expected_output": {
+        "concentration_uM": 0.5235294117647058,
+        "concentration_uncertainty_uM": 0.1293226074340482,
+        "fit": {
+          "scale": 0.5235294117647058,
+          "baseline": 0.13921568627450995,
+          "rmse": 0.07540739028638985,
+          "r2": 0.8038088150728951
+        },
+        "shape_ok": false,
+        "flags": [
+          "shape_deviation"
+        ]
+      }
+    },
+    {
+      "input": {
+        "wavelength_nm": [
+          300,
+          320,
+          340,
+          360,
+          380,
+          400
+        ],
+        "calibration": [
+          {
+            "concentration_uM": 0.1,
+            "signal": [
+              0.04,
+              0.06,
+              0.1,
+              0.08,
+              0.05,
+              0.03
+            ]
+          },
+          {
+            "concentration_uM": 0.5,
+            "signal": [
+              0.2,
+              0.3,
+              0.5,
+              0.4,
+              0.25,
+              0.15
+            ]
+          },
+          {
+            "concentration_uM": 1.0,
+            "signal": [
+              0.4,
+              0.6,
+              1.0,
+              0.8,
+              0.5,
+              0.3
+            ]
+          }
+        ],
+        "unknown_signal": [
+          0.6,
+          0.9,
+          1.5,
+          1.2,
+          0.75,
+          0.45
+        ]
+      },
+      "expected_output": {
+        "concentration_uM": 1.5000000000000004,
+        "concentration_uncertainty_uM": 4.854309355568664e-16,
+        "fit": {
+          "scale": 1.5000000000000004,
+          "baseline": 6.250068045867342e-17,
+          "rmse": 2.830524433501838e-16,
+          "r2": 1.0
+        },
+        "shape_ok": true,
+        "flags": [
+          "concentration_out_of_calibration_range"
+        ]
+      }
+    },
+    {
+      "input": {
+        "wavelength_nm": [
+          300,
+          320,
+          340,
+          360,
+          380,
+          400
+        ],
+        "calibration": [
+          {
+            "concentration_uM": 0.1,
+            "signal": [
+              0.04,
+              0.06,
+              0.1,
+              0.08,
+              0.05,
+              0.03
+            ]
+          },
+          {
+            "concentration_uM": 0.5,
+            "signal": [
+              0.2,
+              0.3,
+              0.5,
+              0.4,
+              0.25,
+              0.15
+            ]
+          },
+          {
+            "concentration_uM": 1.0,
+            "signal": [
+              0.4,
+              0.6,
+              1.0,
+              0.8,
+              0.5,
+              0.3
+            ]
+          }
+        ],
+        "unknown_signal": [
+          -0.04,
+          -0.06,
+          -0.1,
+          -0.08,
+          -0.05,
+          -0.03
+        ]
+      },
+      "expected_output": {
+        "concentration_uM": -0.10000000000000012,
+        "concentration_uncertainty_uM": 4.65665259992038e-17,
+        "fit": {
+          "scale": -0.10000000000000012,
+          "baseline": -8.804123538154074e-20,
+          "rmse": 2.715271730114205e-17,
+          "r2": 1.0
+        },
+        "shape_ok": true,
+        "flags": [
+          "concentration_out_of_calibration_range"
+        ]
+      }
+    },
+    {
+      "input": {
+        "wavelength_nm": [
+          300,
+          320,
+          340,
+          360,
+          380,
+          400
+        ],
+        "calibration": [
+          {
+            "concentration_uM": 0.1,
+            "signal": [
+              0.04,
+              0.06,
+              0.1,
+              0.08,
+              0.05,
+              0.03
+            ]
+          },
+          {
+            "concentration_uM": 0.5,
+            "signal": [
+              0.2,
+              0.3,
+              0.5,
+              0.4,
+              0.25,
+              0.15
+            ]
+          },
+          {
+            "concentration_uM": 1.0,
+            "signal": [
+              0.4,
+              0.6,
+              1.0,
+              0.8,
+              0.5,
+              0.3
+            ]
+          }
+        ],
+        "unknown_signal": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "expected_output": {
+        "concentration_uM": -1.1544392357312508e-16,
+        "concentration_uncertainty_uM": 4.5246355017876536e-17,
+        "fit": {
+          "scale": -1.1544392357312508e-16,
+          "baseline": 9.769320250438352e-18,
+          "rmse": 2.638293195263305e-17,
+          "r2": 0.0
+        },
+        "shape_ok": false,
+        "flags": [
+          "low_dynamic_range",
+          "shape_deviation",
+          "concentration_out_of_calibration_range"
+        ]
+      }
+    },
+    {
+      "input": {
+        "wavelength_nm": [
+          300,
+          320,
+          340,
+          360,
+          380,
+          400
+        ],
+        "calibration": [
+          {
+            "concentration_uM": 1.0,
+            "signal": [
+              0.4,
+              0.6,
+              1.0,
+              0.8,
+              0.5,
+              0.3
+            ]
+          }
+        ],
+        "unknown_signal": [
+          0.28,
+          0.42,
+          0.7,
+          0.56,
+          0.35,
+          0.21
+        ]
+      },
+      "expected_output": {
+        "concentration_uM": NaN,
+        "concentration_uncertainty_uM": NaN,
+        "fit": {
+          "scale": NaN,
+          "baseline": NaN,
+          "rmse": NaN,
+          "r2": NaN
+        },
+        "shape_ok": false,
+        "flags": [
+          "insufficient_calibration"
+        ]
+      }
+    }
+  ],
+  "timeout_seconds": 120
+}

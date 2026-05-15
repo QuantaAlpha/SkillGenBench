@@ -1,0 +1,30 @@
+{
+  "task_id": "Diffusers_gen06",
+  "evaluation_type": "heuristic",
+  "output_kind": "image",
+  "task_family": "artifact_generation",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "image_open",
+    "image_dimensions",
+    "niqe"
+  ],
+  "thresholds": {
+    "width": 512,
+    "height": 512,
+    "mode": "RGB",
+    "channels": 3,
+    "min_file_size_kb": 100,
+    "max_file_size_kb": 5120,
+    "niqe_max": 12.0
+  },
+  "required_outputs": [
+    "robot_chess.png"
+  ],
+  "pass_input_dir": false,
+  "notes": "Validates that output is a valid 512x512 PNG image in RGB mode. File size check (100KB-5MB) ensures actual generation occurred. NIQE score provides no-reference quality assessment. Note: Direct validation of DPMSolverMultistepScheduler usage cannot be performed from output artifact alone and would require code inspection or runtime hooks."
+}

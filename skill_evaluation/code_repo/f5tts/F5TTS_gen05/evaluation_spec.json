@@ -1,0 +1,28 @@
+{
+  "task_id": "F5TTS_gen05",
+  "evaluation_type": "heuristic",
+  "output_kind": "audio",
+  "task_family": "artifact_generation",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "audio_open",
+    "sample_rate",
+    "duration_range"
+  ],
+  "thresholds": {
+    "sample_rate": 24000,
+    "min_duration": 10.0,
+    "max_duration": 300.0,
+    "min_rms": 0.01,
+    "max_rms": 1.0
+  },
+  "required_outputs": [
+    "synthesized_history.wav"
+  ],
+  "pass_input_dir": false,
+  "notes": "Heuristic evaluation validates WAV format at 24kHz, non-zero duration within reasonable bounds for text length, and non-silent audio content via loudness checks. Successful synthesis without errors implicitly confirms text normalization was applied, as unnormalized numeric/special characters typically cause F5TTS failures. Duration bounds and RMS thresholds ensure the output contains valid continuous speech rather than silence or artifacts."
+}

@@ -1,0 +1,6 @@
+[source]
+source = "code_repo"
+repo_name = "Faker"
+repo_slug = "faker"
+collection_slug = "faker"
+skill_scope = "task"

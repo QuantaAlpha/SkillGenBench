@@ -1,0 +1,6 @@
+[source]
+source = "code_repo"
+repo_name = "DeScratch"
+repo_slug = "descratch"
+collection_slug = "descratch"
+skill_scope = "task"

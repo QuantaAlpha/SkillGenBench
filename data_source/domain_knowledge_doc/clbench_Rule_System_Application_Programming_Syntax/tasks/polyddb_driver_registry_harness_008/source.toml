@@ -1,0 +1,6 @@
+[source]
+source = "domain_knowledge_doc"
+repo_name = "Rule_System_Application_Programming_Syntax"
+repo_slug = "rule-system-application-programming-syntax"
+collection_slug = "clbench_Rule_System_Application_Programming_Syntax"
+skill_scope = "task"

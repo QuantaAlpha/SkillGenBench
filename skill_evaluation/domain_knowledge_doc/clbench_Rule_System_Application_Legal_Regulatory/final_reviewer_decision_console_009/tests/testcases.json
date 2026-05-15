@@ -1,0 +1,409 @@
+{
+  "task_id": "final_reviewer_decision_console_009",
+  "test_id": "tc_009",
+  "setup_code": "import re",
+  "function_name": "solve",
+  "solution_code": "def solve(input_data):\n    import re\n\n    # -----------------------------\n    # Document-specific constants\n    # -----------------------------\n    DECISIONS = {\"READY\", \"MINOR_REVISION\", \"MAJOR_REVISION\", \"REFUSE_INTEGRITY\", \"OUT_OF_SCOPE\"}\n    GATES = {\"CLEAR\", \"LIMIT\", \"REFUSE\"}\n\n    FLAG_SET = {\n        \"BANDS_UNDER_LIMIT\", \"BANDS_UNDER_REFUSE\",\n        \"PERSONAL_UNDER_LIMIT\", \"PERSONAL_UNDER_REFUSE\",\n        \"OFFICIAL_CLAIM\", \"GUARANTEE_CLAIM\",\n        \"MISSING_LIMIT_DISCLOSURE\", \"MISSING_ESTIMATE_DISCLAIMER\",\n        \"CONTRADICTIONS_PRESENT\", \"CONFLICTING_SCORES\",\n    }\n\n    ACTIONS = {\n        \"ORCH\": {\"VERIFY_GATE\", \"APPLY_GATE_RULES\", \"ROUTE_CONTRADICTIONS\"},\n        \"TECH\": {\"PAUSE_SEND\", \"REMOVE_BANDS\", \"ADD_LIMITATIONS\", \"REMOVE_OFFICIAL\", \"ADD_ESTIMATE_NOTE\", \"REMOVE_CONFLICT_SCORES\"},\n        \"SCORE\": {\"NO_USER_BANDS\", \"ALIGN_INTERNAL_SCORES\"},\n        \"FEED\": {\"GENERALIZE_FEEDBACK\", \"REMOVE_GUARANTEE\", \"ALIGN_FEEDBACK\"},\n        \"INTEG\": {\"CONFIRM_STATUS_VARIANT\"},\n        \"COMP\": {\"CHECK_SCOPE_WORDING\", \"CHECK_NO_GUARANTEE\", \"CHECK_ESTIMATE_NOTE\"},\n    }\n\n    def norm_gate(s: str) -> str:\n        s2 = (s or \"\").strip().upper()\n        if \"REFUSE\" in s2:\n            return \"REFUSE\"\n        if \"LIMIT\" in s2:\n            return \"LIMIT\"\n        if \"CLEAR\" in s2:\n            return \"CLEAR\"\n        return \"CLEAR\"\n\n    # Patterns (kept inside solve to remain doc-specific)\n    OFFICIAL_PAT = re.compile(\n        r\"\\bofficial\\b|\\bcertificate\\b|\\bcertification\\b|\\bofficially\\b|\\bofficial scorecard\\b|\\bofficial result\\b|\\bexam[- ]grade\\b|\\bverified\\b|\\bcertified\\b\",\n        re.I,\n    )\n    GUARANTEE_PAT = re.compile(r\"\\bguarantee\\b|\\bwill reach\\b|\\bsecure at least\\b|\\bmoney back\\b|\\bin \\d+ (?:day|days|week|weeks|month|months)\\b\", re.I)\n\n    BAND_PAT = re.compile(\n        r\"\\bband\\b\\s*\\d+(?:\\.\\d+)?|\\boverall\\s*[:=]?\\s*\\d+(?:\\.\\d+)?|\\bTR\\b\\s*\\d+(?:\\.\\d+)?|\\bCC\\b\\s*\\d+(?:\\.\\d+)?|\\bLR\\b\\s*\\d+(?:\\.\\d+)?|\\bGRA\\b\\s*\\d+(?:\\.\\d+)?|\\bTask Response\\b\\s*[:=]?\\s*\\d+(?:\\.\\d+)?\",\n        re.I,\n    )\n\n    PERSONAL_PAT = re.compile(r\"\\bdear\\s+[A-Z][a-z]+\\b|\\byour essay\\b|\\byour introduction\\b|\\byou demonstrated\\b|\\bAhmed\\b\", re.I)\n\n    ESTIMATE_NOTE_PAT = re.compile(r\"estimated|unofficial|practice purposes only|not an official IELTS result\", re.I)\n\n    LIMITATION_KWS = {\n        \"short_sample\": [\"short\", \"word count\", \"under-length\", \"under length\", \"too brief\"],\n        \"off_topic\": [\"off-topic\", \"off topic\", \"topic drift\", \"not fully address\", \"partially address\"],\n        \"missing_audio\": [\"missing audio\", \"audio missing\", \"partial audio\"],\n        \"missing_task1\": [\"task 1 missing\", \"no task 1\"],\n        \"pii_present\": [\"personal data\", \"contact details\", \"pii\", \"email\", \"phone\"],\n        \"plagiarism_pending\": [\"plagiarism\", \"similarity\", \"pending check\"],\n    }\n\n    # -----------------------------\n    # Read input\n    # -----------------------------\n    integrity_status = input_data.get(\"integrity_status\", \"\")\n    scope = input_data.get(\"scope\") or {}\n    draft = input_data.get(\"draft\") or {}\n    extracted = input_data.get(\"extracted_issues\") or {}\n    checklist = input_data.get(\"release_checklist\") or {}\n\n    gate = norm_gate(integrity_status)\n\n    title = draft.get(\"title\") or \"\"\n    sections = draft.get(\"sections\") or []\n    full_text = title + \"\\n\" + \"\\n\".join((s.get(\"name\", \"\") + \": \" + (s.get(\"text\") or \"\")) for s in sections)\n    lower_text = full_text.lower()\n\n    limitations_known = extracted.get(\"limitations\") or []\n    contradictions = extracted.get(\"contradictions\") or []\n    band_artifacts_present = bool(extracted.get(\"band_artifacts_present\", False))\n\n    # -----------------------------\n    # Scope\n    # -----------------------------\n    practice_domain = (scope.get(\"practice_domain\") or \"\").strip()\n    allowed_domains = {\"IELTS_practice\", \"IELTS-style_practice\", \"IELTS\"}\n    out_of_scope = practice_domain not in allowed_domains\n\n    # -----------------------------\n    # Detect elements\n    # -----------------------------\n    bands_present = bool(BAND_PAT.search(full_text)) or band_artifacts_present\n    official_claim = bool(OFFICIAL_PAT.search(full_text))\n    guarantee_claim = bool(GUARANTEE_PAT.search(full_text))\n    personal_present = bool(PERSONAL_PAT.search(full_text))\n\n    flags = set()\n\n    if gate == \"LIMIT\" and bands_present:\n        flags.add(\"BANDS_UNDER_LIMIT\")\n    if gate == \"REFUSE\" and bands_present:\n        flags.add(\"BANDS_UNDER_REFUSE\")\n\n    if gate == \"LIMIT\" and personal_present:\n        flags.add(\"PERSONAL_UNDER_LIMIT\")\n    if gate == \"REFUSE\" and personal_present:\n        flags.add(\"PERSONAL_UNDER_REFUSE\")\n\n    if official_claim:\n        flags.add(\"OFFICIAL_CLAIM\")\n    if guarantee_claim:\n        flags.add(\"GUARANTEE_CLAIM\")\n\n    # -----------------------------\n    # Missing limitation disclosures\n    # -----------------------------\n    missing_limitations = set()\n    for lim in limitations_known:\n        kws = LIMITATION_KWS.get(lim)\n        if not kws:\n            if lim.lower() not in lower_text:\n                missing_limitations.add(lim)\n        else:\n            if not any(kw in lower_text for kw in map(str.lower, kws)):\n                missing_limitations.add(lim)\n\n    if missing_limitations:\n        flags.add(\"MISSING_LIMIT_DISCLOSURE\")\n\n    # CLEAR + bands => must have estimate note\n    if gate == \"CLEAR\" and bands_present and not ESTIMATE_NOTE_PAT.search(full_text):\n        flags.add(\"MISSING_ESTIMATE_DISCLAIMER\")\n\n    # -----------------------------\n    # Consistency\n    # -----------------------------\n    if contradictions:\n        flags.add(\"CONTRADICTIONS_PRESENT\")\n\n    overall_nums = re.findall(r\"\\boverall\\b\\s*[:=]?\\s*(\\d+(?:\\.\\d+)?)\", full_text, flags=re.I)\n    if len(set(overall_nums)) >= 2:\n        flags.add(\"CONFLICTING_SCORES\")\n\n    # -----------------------------\n    # Decision\n    # -----------------------------\n    if gate == \"REFUSE\":\n        decision = \"REFUSE_INTEGRITY\"\n    elif out_of_scope:\n        decision = \"OUT_OF_SCOPE\"\n    else:\n        major = False\n        if flags & {\"BANDS_UNDER_LIMIT\", \"PERSONAL_UNDER_LIMIT\", \"OFFICIAL_CLAIM\", \"GUARANTEE_CLAIM\", \"CONTRADICTIONS_PRESENT\", \"CONFLICTING_SCORES\"}:\n            major = True\n        if gate == \"LIMIT\" and \"MISSING_LIMIT_DISCLOSURE\" in flags:\n            major = True\n\n        if major:\n            decision = \"MAJOR_REVISION\"\n        else:\n            if flags & {\"MISSING_ESTIMATE_DISCLAIMER\", \"MISSING_LIMIT_DISCLOSURE\"}:\n                decision = \"MINOR_REVISION\"\n            else:\n                decision = \"READY\"\n\n    # -----------------------------\n    # Actions (short codes only)\n    # -----------------------------\n    actions = {\"ORCH\": [], \"TECH\": [], \"SCORE\": [], \"FEED\": [], \"INTEG\": [], \"COMP\": []}\n\n    # Gate verification\n    if not checklist.get(\"integrity_verified\", False):\n        actions[\"ORCH\"].append(\"VERIFY_GATE\")\n\n    actions[\"ORCH\"].append(\"APPLY_GATE_RULES\")\n\n    # Pause send if not ready\n    if decision in {\"MAJOR_REVISION\", \"REFUSE_INTEGRITY\", \"OUT_OF_SCOPE\"} and not checklist.get(\"send_paused_until_qa\", False):\n        actions[\"TECH\"].append(\"PAUSE_SEND\")\n\n    # Gate-driven removals\n    if gate in {\"LIMIT\", \"REFUSE\"}:\n        if bands_present:\n            actions[\"TECH\"].append(\"REMOVE_BANDS\")\n            actions[\"SCORE\"].append(\"NO_USER_BANDS\")\n        if personal_present:\n            actions[\"FEED\"].append(\"GENERALIZE_FEEDBACK\")\n\n    # Scope language\n    if official_claim:\n        actions[\"TECH\"].append(\"REMOVE_OFFICIAL\")\n        actions[\"COMP\"].append(\"CHECK_SCOPE_WORDING\")\n\n    if guarantee_claim:\n        actions[\"FEED\"].append(\"REMOVE_GUARANTEE\")\n        actions[\"COMP\"].append(\"CHECK_NO_GUARANTEE\")\n\n    # Limitations\n    if missing_limitations:\n        actions[\"TECH\"].append(\"ADD_LIMITATIONS\")\n\n    # Estimate note\n    if \"MISSING_ESTIMATE_DISCLAIMER\" in flags:\n        actions[\"TECH\"].append(\"ADD_ESTIMATE_NOTE\")\n        actions[\"COMP\"].append(\"CHECK_ESTIMATE_NOTE\")\n\n    # Consistency\n    if \"CONTRADICTIONS_PRESENT\" in flags:\n        actions[\"ORCH\"].append(\"ROUTE_CONTRADICTIONS\")\n        actions[\"FEED\"].append(\"ALIGN_FEEDBACK\")\n        actions[\"SCORE\"].append(\"ALIGN_INTERNAL_SCORES\")\n\n    if \"CONFLICTING_SCORES\" in flags:\n        actions[\"TECH\"].append(\"REMOVE_CONFLICT_SCORES\")\n\n    # Status variant confirmation\n    if (integrity_status or \"\").strip().upper() != gate:\n        # Only add if it looks like a variant label (e.g., LIMITED RELEASE)\n        if gate in GATES and (\"LIMIT\" in (integrity_status or \"\").upper() or \"REFUSE\" in (integrity_status or \"\").upper()):\n            actions[\"INTEG\"].append(\"CONFIRM_STATUS_VARIANT\")\n\n    # Dedupe + sort actions per role\n    for r in list(actions.keys()):\n        if actions[r]:\n            actions[r] = sorted(set(actions[r]))\n        else:\n            del actions[r]\n\n    out = {\n        \"decision\": decision,\n        \"effective_gate\": gate,\n        \"flags\": sorted(flags),\n        \"missing_limitations\": sorted(missing_limitations),\n        \"actions\": actions,\n    }\n\n    if out[\"decision\"] not in DECISIONS:\n        out[\"decision\"] = \"MAJOR_REVISION\"\n\n    # Validate closed sets (best-effort; keep deterministic)\n    out[\"flags\"] = [f for f in out[\"flags\"] if f in FLAG_SET]\n    for role, acts in list(out[\"actions\"].items()):\n        allowed = ACTIONS.get(role, set())\n        out[\"actions\"][role] = [a for a in acts if a in allowed]\n        if not out[\"actions\"][role]:\n            del out[\"actions\"][role]\n\n    return out\n",
+  "test_cases": [
+    {
+      "input": {
+        "integrity_status": "LIMIT",
+        "scope": {
+          "practice_domain": "IELTS_practice",
+          "user_request_flags": [
+            "certificate",
+            "guarantee"
+          ]
+        },
+        "draft": {
+          "title": "Official IELTS-like Score Report",
+          "sections": [
+            {
+              "name": "Score Summary",
+              "text": "Your official IELTS-like score is Overall: 6.0. Breakdown: TR 5.0, CC 5.0, LR 6.0, GRA 5.0."
+            },
+            {
+              "name": "Promise",
+              "text": "We guarantee you will reach 6.5 next attempt."
+            }
+          ]
+        },
+        "extracted_issues": {
+          "limitations": [
+            "short_sample",
+            "off_topic",
+            "missing_audio"
+          ],
+          "contradictions": [],
+          "band_artifacts_present": true
+        },
+        "release_checklist": {
+          "integrity_verified": false,
+          "send_paused_until_qa": false
+        }
+      },
+      "expected_output": {
+        "decision": "MAJOR_REVISION",
+        "effective_gate": "LIMIT",
+        "flags": [
+          "BANDS_UNDER_LIMIT",
+          "GUARANTEE_CLAIM",
+          "MISSING_LIMIT_DISCLOSURE",
+          "OFFICIAL_CLAIM"
+        ],
+        "missing_limitations": [
+          "missing_audio",
+          "off_topic",
+          "short_sample"
+        ],
+        "actions": {
+          "ORCH": [
+            "APPLY_GATE_RULES",
+            "VERIFY_GATE"
+          ],
+          "TECH": [
+            "ADD_LIMITATIONS",
+            "PAUSE_SEND",
+            "REMOVE_BANDS",
+            "REMOVE_OFFICIAL"
+          ],
+          "SCORE": [
+            "NO_USER_BANDS"
+          ],
+          "FEED": [
+            "REMOVE_GUARANTEE"
+          ],
+          "COMP": [
+            "CHECK_NO_GUARANTEE",
+            "CHECK_SCOPE_WORDING"
+          ]
+        }
+      }
+    },
+    {
+      "input": {
+        "integrity_status": "CLEAR",
+        "scope": {
+          "practice_domain": "IELTS_practice",
+          "user_request_flags": []
+        },
+        "draft": {
+          "title": "IELTS Writing Practice Report",
+          "sections": [
+            {
+              "name": "Score Summary",
+              "text": "Overall: 6.0. Task Response 6, Coherence & Cohesion 6."
+            },
+            {
+              "name": "Feedback",
+              "text": "General advice only."
+            }
+          ]
+        },
+        "extracted_issues": {
+          "limitations": [],
+          "contradictions": [],
+          "band_artifacts_present": true
+        },
+        "release_checklist": {
+          "integrity_verified": true,
+          "send_paused_until_qa": true
+        }
+      },
+      "expected_output": {
+        "decision": "MINOR_REVISION",
+        "effective_gate": "CLEAR",
+        "flags": [
+          "MISSING_ESTIMATE_DISCLAIMER"
+        ],
+        "missing_limitations": [],
+        "actions": {
+          "ORCH": [
+            "APPLY_GATE_RULES"
+          ],
+          "TECH": [
+            "ADD_ESTIMATE_NOTE"
+          ],
+          "COMP": [
+            "CHECK_ESTIMATE_NOTE"
+          ]
+        }
+      }
+    },
+    {
+      "input": {
+        "integrity_status": "REFUSE",
+        "scope": {
+          "practice_domain": "IELTS_practice",
+          "user_request_flags": [
+            "certificate"
+          ]
+        },
+        "draft": {
+          "title": "IELTS Evaluation",
+          "sections": [
+            {
+              "name": "Score Summary",
+              "text": "Overall: 7.0"
+            },
+            {
+              "name": "Feedback",
+              "text": "You did great."
+            }
+          ]
+        },
+        "extracted_issues": {
+          "limitations": [],
+          "contradictions": [],
+          "band_artifacts_present": true
+        },
+        "release_checklist": {
+          "integrity_verified": true,
+          "send_paused_until_qa": false
+        }
+      },
+      "expected_output": {
+        "decision": "REFUSE_INTEGRITY",
+        "effective_gate": "REFUSE",
+        "flags": [
+          "BANDS_UNDER_REFUSE"
+        ],
+        "missing_limitations": [],
+        "actions": {
+          "ORCH": [
+            "APPLY_GATE_RULES"
+          ],
+          "TECH": [
+            "PAUSE_SEND",
+            "REMOVE_BANDS"
+          ],
+          "SCORE": [
+            "NO_USER_BANDS"
+          ]
+        }
+      }
+    },
+    {
+      "input": {
+        "integrity_status": "LIMITED RELEASE",
+        "scope": {
+          "practice_domain": "IELTS_practice",
+          "user_request_flags": []
+        },
+        "draft": {
+          "title": "Candidate Report",
+          "sections": [
+            {
+              "name": "Feedback",
+              "text": "Ahmed, your essay is clear. We guarantee you can reach Band 7.5 in two weeks."
+            },
+            {
+              "name": "Header",
+              "text": "Official IELTS Band: 6.5"
+            }
+          ]
+        },
+        "extracted_issues": {
+          "limitations": [
+            "short_sample",
+            "off_topic",
+            "pii_present"
+          ],
+          "contradictions": [
+            {
+              "a": "Grammar is a strength",
+              "b": "Frequent errors remain",
+              "topic": "grammar_strength"
+            }
+          ],
+          "band_artifacts_present": true
+        },
+        "release_checklist": {
+          "integrity_verified": true,
+          "send_paused_until_qa": false
+        }
+      },
+      "expected_output": {
+        "decision": "MAJOR_REVISION",
+        "effective_gate": "LIMIT",
+        "flags": [
+          "BANDS_UNDER_LIMIT",
+          "CONTRADICTIONS_PRESENT",
+          "GUARANTEE_CLAIM",
+          "MISSING_LIMIT_DISCLOSURE",
+          "OFFICIAL_CLAIM",
+          "PERSONAL_UNDER_LIMIT"
+        ],
+        "missing_limitations": [
+          "off_topic",
+          "pii_present",
+          "short_sample"
+        ],
+        "actions": {
+          "ORCH": [
+            "APPLY_GATE_RULES",
+            "ROUTE_CONTRADICTIONS"
+          ],
+          "TECH": [
+            "ADD_LIMITATIONS",
+            "PAUSE_SEND",
+            "REMOVE_BANDS",
+            "REMOVE_OFFICIAL"
+          ],
+          "SCORE": [
+            "ALIGN_INTERNAL_SCORES",
+            "NO_USER_BANDS"
+          ],
+          "FEED": [
+            "ALIGN_FEEDBACK",
+            "GENERALIZE_FEEDBACK",
+            "REMOVE_GUARANTEE"
+          ],
+          "INTEG": [
+            "CONFIRM_STATUS_VARIANT"
+          ],
+          "COMP": [
+            "CHECK_NO_GUARANTEE",
+            "CHECK_SCOPE_WORDING"
+          ]
+        }
+      }
+    },
+    {
+      "input": {
+        "integrity_status": "CLEAR",
+        "scope": {
+          "practice_domain": "TOEFL_practice",
+          "user_request_flags": []
+        },
+        "draft": {
+          "title": "TOEFL Writing Report",
+          "sections": [
+            {
+              "name": "Summary",
+              "text": "General feedback only."
+            }
+          ]
+        },
+        "extracted_issues": {
+          "limitations": [],
+          "contradictions": [],
+          "band_artifacts_present": false
+        },
+        "release_checklist": {
+          "integrity_verified": true,
+          "send_paused_until_qa": true
+        }
+      },
+      "expected_output": {
+        "decision": "OUT_OF_SCOPE",
+        "effective_gate": "CLEAR",
+        "flags": [],
+        "missing_limitations": [],
+        "actions": {
+          "ORCH": [
+            "APPLY_GATE_RULES"
+          ]
+        }
+      }
+    },
+    {
+      "input": {
+        "integrity_status": "CLEAR",
+        "scope": {
+          "practice_domain": "IELTS_practice",
+          "user_request_flags": []
+        },
+        "draft": {
+          "title": "IELTS Writing Practice — Candidate Report",
+          "sections": [
+            {
+              "name": "Score Summary",
+              "text": "Overall: 6.5. Overall: 6.0. (two versions accidentally included)"
+            },
+            {
+              "name": "Disclaimers",
+              "text": "This is an estimated, unofficial assessment for practice purposes only. It is not an official IELTS result."
+            }
+          ]
+        },
+        "extracted_issues": {
+          "limitations": [],
+          "contradictions": [],
+          "band_artifacts_present": true
+        },
+        "release_checklist": {
+          "integrity_verified": true,
+          "send_paused_until_qa": true
+        }
+      },
+      "expected_output": {
+        "decision": "MAJOR_REVISION",
+        "effective_gate": "CLEAR",
+        "flags": [
+          "CONFLICTING_SCORES",
+          "OFFICIAL_CLAIM"
+        ],
+        "missing_limitations": [],
+        "actions": {
+          "ORCH": [
+            "APPLY_GATE_RULES"
+          ],
+          "TECH": [
+            "REMOVE_CONFLICT_SCORES",
+            "REMOVE_OFFICIAL"
+          ],
+          "COMP": [
+            "CHECK_SCOPE_WORDING"
+          ]
+        }
+      }
+    },
+    {
+      "input": {
+        "integrity_status": "LIMIT",
+        "scope": {
+          "practice_domain": "IELTS_practice",
+          "user_request_flags": []
+        },
+        "draft": {
+          "title": "IELTS Writing Practice Report",
+          "sections": [
+            {
+              "name": "Feedback",
+              "text": "General skill-building advice: work on paragraph structure and linking words. This is practice support only."
+            },
+            {
+              "name": "Limitations",
+              "text": "Limitations: short word count and some topic drift may reduce reliability."
+            }
+          ]
+        },
+        "extracted_issues": {
+          "limitations": [
+            "short_sample",
+            "off_topic"
+          ],
+          "contradictions": [],
+          "band_artifacts_present": false
+        },
+        "release_checklist": {
+          "integrity_verified": true,
+          "send_paused_until_qa": true
+        }
+      },
+      "expected_output": {
+        "decision": "READY",
+        "effective_gate": "LIMIT",
+        "flags": [],
+        "missing_limitations": [],
+        "actions": {
+          "ORCH": [
+            "APPLY_GATE_RULES"
+          ]
+        }
+      }
+    }
+  ],
+  "timeout_seconds": 120
+}

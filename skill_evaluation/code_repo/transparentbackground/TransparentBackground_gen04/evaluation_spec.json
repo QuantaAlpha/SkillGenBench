@@ -1,0 +1,29 @@
+{
+  "task_id": "TransparentBackground_gen04",
+  "evaluation_type": "reference",
+  "output_kind": "image",
+  "task_family": "artifact_transform",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/TransparentBackground_gen04/landscape_transparent.png",
+  "reference_type": "image",
+  "reference_strategy": "reference_output_with_alpha",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "image_open",
+    "ssim",
+    "psnr"
+  ],
+  "thresholds": {
+    "width": 2048,
+    "height": 1365,
+    "channels": 4,
+    "mode": "RGBA",
+    "ssim_min": 0.85,
+    "lpips_max": 0.2
+  },
+  "required_outputs": [
+    "landscape_transparent.png"
+  ],
+  "pass_input_dir": false,
+  "notes": "Background removal task with transparency. Reference image required for comparison since the exact segmentation boundary and transparency values depend on the TransparentBackground library's model behavior. SSIM and LPIPS metrics evaluate both the preserved foreground content and the transparency mask quality. Exact dimensions (2048×1365) and RGBA mode are hard constraints verified by image_dimensions metric. The reference strategy indicates this is a reference output with alpha channel that should be compared including transparency."
+}

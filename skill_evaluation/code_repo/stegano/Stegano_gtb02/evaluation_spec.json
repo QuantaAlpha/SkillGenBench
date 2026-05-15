@@ -1,0 +1,24 @@
+{
+  "task_id": "Stegano_gtb02",
+  "evaluation_type": "groundtruth",
+  "output_kind": "text",
+  "task_family": "extraction",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/Stegano_02/gt.txt",
+  "reference_type": "exact",
+  "reference_strategy": "existing_groundtruth",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "text_nonempty",
+    "normalized_exact_match"
+  ],
+  "thresholds": {
+    "text_nonempty": 1.0,
+    "normalized_exact_match": 1.0
+  },
+  "required_outputs": [
+    "extracted_watermark.txt"
+  ],
+  "pass_input_dir": false,
+  "notes": "Steganography extraction task with exact ground truth watermark text available. The extracted watermark must match the reference exactly after normalization."
+}

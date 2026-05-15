@@ -1,0 +1,1 @@
+The laboratory thermostat should remain between 19.5 and 20.5 degrees Celsius during the overnight test, and the backup generator must be inspected every two hours.

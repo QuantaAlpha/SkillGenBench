@@ -1,0 +1,6 @@
+[source]
+source = "code_repo"
+repo_name = "InvisibleWatermark"
+repo_slug = "invisiblewatermark"
+collection_slug = "invisiblewatermark"
+skill_scope = "task"

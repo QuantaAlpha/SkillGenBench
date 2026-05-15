@@ -1,0 +1,56 @@
+{
+  "task_id": "recipe_rewrite_validator_001",
+  "type": "rule_application",
+  "question": "Implement a function `solve(input_data)` that acts as a **RecipeRewrite Compliance Validator**.\n\nThe validator checks whether a candidate markdown rewrite complies with a set of document rules for a vegan-keto recipe assistant.\n\n### Input\n`input_data` is a dict with keys:\n- `payload`: dict with keys:\n  - `request_id`: string (echo back in output)\n  - `user_message`: string (may contain the user’s request and/or pasted recipe text)\n  - `mode`: string (e.g., `rewrite`)\n- `candidate_response_text`: string (markdown produced by an assistant)\n\n### Output\nReturn a dict with keys:\n- `request_id`: string\n- `verdict`: one of `{ \"PASS\", \"FAIL\" }`\n- `fail_code`: a short code from a **closed set** (below) describing the **first** violated rule in the priority order, or `null` if PASS.\n\n### What to validate (document rules)\nTreat the document as the only source of truth. Do not add extra culinary rules.\n\nThe candidate response must:\n1) Start with the document’s required greeting phrase verbatim.\n2) Contain **exactly two recipes**, in order: dinner first, dessert second.\n3) Each recipe must be formatted as:\n   - A markdown title line starting with `# `.\n   - Exactly two bold subheadings, in this exact order and spelling: `**Ingredients**` then `**Method**`.\n   - Ingredients: every non-empty line must be a bullet starting with `- `.\n   - Method: every non-empty line must be a numbered step starting with `1.`, `2.`, etc.\n4) Use **metric-only** measurements/temperatures (reject common non-metric units and Fahrenheit).\n5) Be **gluten-free across both recipes** (enforced by requiring the literal substring `gluten-free` to appear somewhere inside each recipe block).\n6) Contain **no onions** and **no sunflower seeds** anywhere. Allowed substitutes are limited to those stated in the document.\n7) Dessert must be “concise recipe only”: no extra sections/headers or fluff beyond title + Ingredients + Method.\n8) Dessert flour rule: if the dessert uses the higher-carb flour named in the document excerpt, it must be swapped to one of the lower-carb alternatives named in the document.\n9) Ingredient-count cap rule:\n   - There is a document cap on the number of **core ingredients** (excluding herbs/spices and water).\n   - If the user provided a non-vegan recipe that already exceeds the cap and the assistant is adjusting it (rewrite mode), exceeding the cap is allowed for that adjusted recipe.\n   - Otherwise, enforce the cap.\n\n### Priority order for first failure\nCheck and return the first failing code in this order:\n1. `BAD_GREETING`\n2. `RECIPE_COUNT`\n3. `DINNER_TITLE`\n4. `DESSERT_TITLE`\n5. `DINNER_HEADINGS` / `DESSERT_HEADINGS`\n6. `DINNER_ING_BULLETS` / `DESSERT_ING_BULLETS`\n7. `DINNER_METHOD_FORMAT` / `DESSERT_METHOD_FORMAT`\n8. `DINNER_NON_METRIC` / `DESSERT_NON_METRIC`\n9. `DINNER_ONION_BANNED` / `DESSERT_ONION_BANNED`\n10. `DINNER_SUNFLOWER_BANNED` / `DESSERT_SUNFLOWER_BANNED`\n11. `DINNER_NO_GLUTEN_FREE` / `DESSERT_NO_GLUTEN_FREE`\n12. `DESSERT_FLUFF`\n13. `DESSERT_FLOUR_NOT_SWAPPED`\n14. `DESSERT_FLOUR_MISSING`\n15. `ING_CAP`\n16. `DESSERT_ING_CAP`\n\n### Notes\n- The dinner recipe title must indicate it is a saag paneer rewrite (match by keywords, not exact title).\n- The dessert recipe title must match the document’s dessert target title exactly.\n- Keep parsing deterministic using regex/string rules.\n- Output must be exactly the dict described above.\n",
+  "expected_output": {
+    "format": "dict",
+    "key_results": {
+      "verdict": "PASS|FAIL",
+      "fail_code": "enum_or_null"
+    }
+  },
+  "info_locations": [
+    {
+      "name": "System Context",
+      "location": "CL-Bench: Domain Knowledge Reasoning / Lifestyle (chunk 1/9)",
+      "description": "Greeting phrase, ingredient cap and exceptions, metric, formatting, onion/sunflower bans, gluten-free."
+    },
+    {
+      "name": "Carrot Cake Bars notes + recipe",
+      "location": "Carrot Cake Bars notes/recipe (chunk 4/9 and 7/9)",
+      "description": "Dessert target title, chickpea flour and lower-carb alternatives, fluff sections to remove."
+    }
+  ],
+  "domain_knowledge_needed": [
+    {
+      "knowledge": "Document-required greeting phrase and formatting constraints",
+      "in_document": true
+    },
+    {
+      "knowledge": "Onion and sunflower seed prohibitions with allowed substitutes",
+      "in_document": true
+    },
+    {
+      "knowledge": "Ingredient-count cap and exception logic for adjusting provided non-vegan recipes",
+      "in_document": true
+    },
+    {
+      "knowledge": "Dessert flour swap guidance (higher-carb flour -> lower-carb alternatives)",
+      "in_document": true
+    }
+  ],
+  "reasoning_steps": [
+    "Verify greeting prefix",
+    "Parse into exactly two recipe blocks and validate order/titles",
+    "Validate headings and list/step formatting",
+    "Enforce metric-only and gluten-free markers",
+    "Enforce onion/sunflower bans with allowed substitutes",
+    "Enforce dessert concision and flour swap rule",
+    "Apply ingredient cap with rewrite exception logic"
+  ],
+  "computation_chain_length": 6,
+  "anti_contamination": {
+    "why_not_pretrain": "Requires document-specific greeting, banned items/substitutes, and flour swap alternatives.",
+    "why_skill_helps": "Requires robust markdown parsing and rule-priority handling."
+  }
+}

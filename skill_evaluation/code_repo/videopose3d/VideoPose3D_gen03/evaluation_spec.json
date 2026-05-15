@@ -1,0 +1,31 @@
+{
+  "task_id": "VideoPose3D_gen03",
+  "evaluation_type": "heuristic",
+  "output_kind": "json",
+  "task_family": "analysis",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "json_parse",
+    "json_schema",
+    "field_constraints"
+  ],
+  "thresholds": {
+    "num_frames": 100,
+    "num_joints": 17,
+    "joint_coord_dims": 3,
+    "min_coord_magnitude_mm": 10,
+    "max_coord_magnitude_mm": 2000,
+    "typical_joint_distance_min_mm": 50,
+    "typical_joint_distance_max_mm": 800,
+    "head_z_min_mm": 200
+  },
+  "required_outputs": [
+    "pose_3d.json"
+  ],
+  "pass_input_dir": false,
+  "notes": "Heuristic validation checks: (1) exactly 100 frame objects with sequential zero-based indices 0-99; (2) each frame has 'frame' and 'joints' keys; (3) 'joints' is array of exactly 17 elements; (4) each joint is 3-element numeric array [x,y,z]; (5) anatomical plausibility: right hip x > 0, left hip x < 0 relative to hip (index 0), head z significantly positive; (6) coordinate magnitudes consistent with millimeter-scale hip-centered output (typical range 100-600mm for most joints, allowing buffer to 10-2000mm). Joint order must follow Human3.6M convention: hip, right hip, right knee, right ankle, left hip, left knee, left ankle, spine, thorax, neck/nose, head, left shoulder, left elbow, left wrist, right shoulder, right elbow, right wrist."
+}

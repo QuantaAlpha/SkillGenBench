@@ -1,0 +1,6 @@
+[source]
+source = "code_repo"
+repo_name = "Eparse"
+repo_slug = "eparse"
+collection_slug = "eparse"
+skill_scope = "task"

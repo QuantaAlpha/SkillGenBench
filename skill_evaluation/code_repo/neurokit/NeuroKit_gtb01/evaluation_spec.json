@@ -1,0 +1,21 @@
+{
+  "task_id": "NeuroKit_gtb01",
+  "evaluation_type": "groundtruth",
+  "output_kind": "csv",
+  "task_family": "analysis",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/NeuroKit_01/gt.csv",
+  "reference_type": "exact",
+  "reference_strategy": "existing_groundtruth",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "csv_parse",
+    "csv_exact_match"
+  ],
+  "thresholds": {},
+  "required_outputs": [
+    "eda_scr_metrics.csv"
+  ],
+  "pass_input_dir": false,
+  "notes": "Task requires processing EDA time-series data using NeuroKit2 to compute summary metrics (mean SCR amplitude, total SCR count, tonic level standard deviation). Ground truth reference exists at groundtruth/NeuroKit_01/gt.csv for exact comparison."
+}

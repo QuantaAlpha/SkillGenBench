@@ -1,0 +1,6 @@
+[source]
+source = "code_repo"
+repo_name = "Trafilatura"
+repo_slug = "trafilatura"
+collection_slug = "trafilatura"
+skill_scope = "task"

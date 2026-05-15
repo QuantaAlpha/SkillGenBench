@@ -1,0 +1,29 @@
+{
+  "task_id": "Remotion_gen01",
+  "evaluation_type": "heuristic",
+  "output_kind": "audio",
+  "task_family": "artifact_generation",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "audio_open",
+    "sample_rate",
+    "duration_range"
+  ],
+  "thresholds": {
+    "sample_rate": 44100,
+    "duration_tolerance_ms": 100,
+    "min_rms_amplitude": 0.01,
+    "min_waveform_points": 100,
+    "waveform_min_value": -1.0,
+    "waveform_max_value": 1.0
+  },
+  "required_outputs": [
+    "output.wav"
+  ],
+  "pass_input_dir": false,
+  "notes": "Validates WAV file structure, 44.1kHz sample rate, audio duration within 100ms of input, non-silent audio (RMS > 0.01), and presence of waveform metadata with at least 100 normalized amplitude values in range [-1.0, 1.0]. Custom metrics needed: wav_metadata_waveform_present (checks metadata chunks contain waveform array), wav_metadata_waveform_count (validates minimum data points), wav_metadata_waveform_normalized (ensures all values in [-1.0, 1.0] range)."
+}

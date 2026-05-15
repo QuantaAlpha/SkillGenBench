@@ -1,0 +1,29 @@
+{
+  "task_id": "SoundFile_gen01",
+  "evaluation_type": "heuristic",
+  "output_kind": "audio",
+  "task_family": "extraction",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "audio_open",
+    "sample_rate",
+    "duration_range"
+  ],
+  "thresholds": {
+    "sample_rate": 44100,
+    "duration_min": 0.0999,
+    "duration_max": 0.1001,
+    "channels": 2,
+    "bit_depth": 16,
+    "exact_frames": 4410
+  },
+  "required_outputs": [
+    "segment.wav"
+  ],
+  "pass_input_dir": false,
+  "notes": "Heuristic evaluation verifies sample-accurate audio extraction: exact frame count (4410 frames = 0.10s × 44100 Hz), 16-bit PCM format, 44100 Hz sample rate, 2 channels, and non-silent content. The duration_range metric with tight bounds (0.0999-0.1001s) ensures sample-accurate extraction rather than approximate time-based slicing."
+}

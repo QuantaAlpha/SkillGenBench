@@ -1,0 +1,65 @@
+{
+  "task_id": "proactive_delay_notice_scheduler_002",
+  "type": "scheduler_compliance_tool",
+  "question": "Implement `solve(input_data)` that acts as a **Proactive Delay Notice Scheduler (Compliance-Structured)**.\n\nThis tool consumes kitchen delay alerts and outputs **structured compliance decisions** (no long freeform guest messages). The goal is to deterministically apply the document’s rules about: precise timing language, severity tiers, compensation tiers, escalation triggers, follow-up scheduling, service-request handling, and menu-question redirection.\n\n### Input (dict)\n- `now`: ISO timestamp string `YYYY-MM-DDTHH:MM:SS`\n- `alerts`: list of dicts, each with:\n  - `table_id`: string\n  - `ticket_id`: string\n  - `original_quote_time`: ISO timestamp string\n  - `updated_ready_time`: ISO timestamp string (latest kitchen-confirmed)\n  - `reason`: string (plain-language)\n  - `sentiment`: one of `{happy, neutral, impatient, frustrated, angry}`\n  - `inquiry_count_recent`: int\n  - `service_requests`: list of strings\n  - `menu_questions`: list of strings\n  - `quality_or_safety_flags`: list of strings\n  - `proactive_required`: bool\n\n### Core computations\n1. **Delay minutes** = max(0, round((updated_ready_time - original_quote_time) in minutes)).\n2. **Deduplication / consolidation**: if multiple alerts share the same `(table_id, ticket_id)`, keep only the one with the **latest** `updated_ready_time`. (All other fields come from that kept alert.)\n3. **Send decision**:\n   - If `proactive_required` is `true`, send a notice only if `delay_minutes > 0`.\n   - If `proactive_required` is `false`, send a notice only if `inquiry_count_recent > 0`.\n4. **Severity tier**: classify delay into one of `{MILD, MODERATE, MAJOR, SEVERE}` using the document’s thresholds.\n5. **Escalation**: set `escalation_required` if any document trigger applies (e.g., anger, repeated inquiries, severe delay, any quality/safety flags). Output `escalate_to` as a short code from `{MANAGER, SERVER, NONE}` per document.\n6. **Compensation**: choose `comp_code` from a closed set `{NONE, BREAD_WATER, DRINK_APP, DESSERT}` based on the document’s tier system and prohibitions.\n7. **Follow-up scheduling**: output `follow_up_required` and `follow_up_in_min` (integer minutes from `now`) per the document’s follow-up rules.\n8. **Timing language compliance**: output `timing_phrase_code` from `{BY_TIMESTAMP, IN_MINUTES}`. Use `BY_TIMESTAMP` when an updated ready timestamp is provided (always in this task). Never output vague timing.\n9. **Service requests**: output `staff_actions` as a list of short codes (one per request) in the form `BRING_<ITEM>` for known simple items `{water, napkins, condiments}`; otherwise `ACK_AND_ROUTE`.\n10. **Menu questions**: do not answer them. If any exist, set `menu_redirect` to `ROUTE_TO_SERVER` else `NONE`.\n\n### Output (dict)\nReturn:\n- `notices`: list of dicts (one per consolidated alert that meets the send decision), each with:\n  - `table_id`: string\n  - `ticket_id`: string\n  - `send`: bool\n  - `delay_minutes`: int\n  - `severity`: one of `{MILD, MODERATE, MAJOR, SEVERE}`\n  - `tone_code`: one of `{FRIENDLY, REASSURING, APOLOGETIC}`\n  - `timing_phrase_code`: one of `{BY_TIMESTAMP, IN_MINUTES}`\n  - `reason_included`: bool (true iff `reason` is non-empty after stripping)\n  - `apology_required`: bool (true iff delay_minutes > 0)\n  - `appreciation_required`: bool (true iff delay_minutes > 0)\n  - `comp_code`: one of `{NONE, BREAD_WATER, DRINK_APP, DESSERT}`\n  - `escalation_required`: bool\n  - `escalate_to`: one of `{MANAGER, SERVER, NONE}`\n  - `follow_up_required`: bool\n  - `follow_up_in_min`: int or null\n  - `staff_actions`: list of short codes\n  - `menu_redirect`: one of `{ROUTE_TO_SERVER, NONE}`\n\n### Notes\n- All document-specific thresholds/timers/tier mappings must be hardcoded inside `solve`.\n- Output strings must be from the specified closed sets.\n- Do not generate a full guest-facing message; only structured compliance decisions.",
+  "expected_output": {
+    "format": "dict",
+    "key_results": {
+      "notices": "list"
+    }
+  },
+  "info_locations": [
+    {
+      "name": "Timing Language Rules",
+      "location": "Rules & Constraints §1",
+      "description": "No vague timing; must be precise (timestamp or exact minutes)."
+    },
+    {
+      "name": "Required Message Parts",
+      "location": "Rules & Constraints §4, §6, §14",
+      "description": "Apology, reason, revised time, appreciation required when delayed."
+    },
+    {
+      "name": "Delay Severity + Compensation Tiers",
+      "location": "Rules & Constraints §5, §7",
+      "description": "Severity thresholds and allowed compensation; prohibited concessions never offered."
+    },
+    {
+      "name": "Escalation Triggers",
+      "location": "Rules & Constraints §8, §9, §16",
+      "description": "Anger, repeated inquiries, severe delay, safety/quality flags require escalation."
+    },
+    {
+      "name": "Follow-up Rules",
+      "location": "Rules & Constraints §15",
+      "description": "When follow-up is required and how soon to schedule it."
+    },
+    {
+      "name": "Service Requests + Menu Questions",
+      "location": "Rules & Constraints §10, §12",
+      "description": "Service requests routed to staff; menu questions redirected (not answered)."
+    }
+  ],
+  "domain_knowledge_needed": [
+    {
+      "knowledge": "Apply document-specific delay thresholds, escalation triggers, compensation tiers, and follow-up timing; enforce precise timing language; handle service requests and menu-question redirection.",
+      "in_document": true
+    }
+  ],
+  "reasoning_steps": [
+    "Parse timestamps; compute delay_minutes",
+    "Consolidate duplicate (table_id, ticket_id) alerts by latest updated_ready_time",
+    "Decide whether to send based on proactive_required and inquiry_count_recent",
+    "Classify severity using document thresholds",
+    "Derive tone_code from sentiment and rules",
+    "Apply escalation triggers and choose escalate_to",
+    "Select comp_code per tier rules and prohibitions",
+    "Set follow_up_required and follow_up_in_min per document",
+    "Generate staff_actions for service requests; set menu_redirect"
+  ],
+  "computation_chain_length": 7,
+  "anti_contamination": {
+    "why_not_pretrain": "Correct outputs depend on document-specific severity thresholds, escalation triggers (including repeated inquiries), compensation tier mapping, and follow-up timing rules.",
+    "why_skill_helps": "General timestamp math and rule-engine coding help, but the tier cutoffs and allowed actions must come from the document."
+  }
+}

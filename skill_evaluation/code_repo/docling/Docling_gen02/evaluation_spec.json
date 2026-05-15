@@ -1,0 +1,27 @@
+{
+  "task_id": "Docling_gen02",
+  "evaluation_type": "reference",
+  "output_kind": "json",
+  "task_family": "extraction",
+  "reference_mode": "single_file",
+  "reference_relpath": "groundtruth/Docling_gen02/tables_reference.json",
+  "reference_type": "json",
+  "reference_strategy": "docling_document_schema",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "json_parse",
+    "json_schema",
+    "field_constraints",
+    "json_exact_match"
+  ],
+  "thresholds": {
+    "min_tables": 1,
+    "schema_compliance": 1.0,
+    "content_match_ratio": 0.95
+  },
+  "required_outputs": [
+    "tables.json"
+  ],
+  "pass_input_dir": false,
+  "notes": "Reference-based evaluation using a DoclingDocument format reference file. Validates: (1) valid JSON parsing, (2) DoclingDocument schema compliance with required top-level keys and table structure, (3) each table contains cells array with text, row_span, col_span, and position attributes, (4) table metadata includes bbox and prov fields with page references, (5) merged cells represented with span > 1, (6) cell content matches reference with 95% tolerance for minor extraction variations. The reference file represents the expected lossless table extraction output following DoclingDocument schema."
+}

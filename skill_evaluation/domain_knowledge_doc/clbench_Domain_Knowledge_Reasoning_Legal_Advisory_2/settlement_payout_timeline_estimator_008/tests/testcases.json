@@ -1,0 +1,259 @@
+{
+  "task_id": "settlement_payout_timeline_estimator_008",
+  "test_id": "tc_008",
+  "setup_code": "from datetime import date, timedelta",
+  "function_name": "solve",
+  "solution_code": "def solve(input_data):\n    from datetime import date, timedelta\n\n    def parse(s):\n        if s is None:\n            return None\n        y, m, d = map(int, s.split('-'))\n        return date(y, m, d)\n\n    def fmt(d):\n        return None if d is None else d.isoformat()\n\n    # --- Document-specific anchors (hardcoded from the excerpt/opinion) ---\n    FINAL_APPROVAL = date(2024, 9, 27)\n\n    # Quick-pay is mentioned in the excerpt; we don't output its date, but we must model the distinction.\n    QUICK_PAY_DAYS = 14\n\n    # Tool/admin assumption layered on top of the document's gating rule.\n    ADMIN_EARLIEST_DAYS_AFTER_APPEALS = 30\n    ADMIN_LATEST_DAYS_AFTER_APPEALS = 120\n\n    as_of = parse(input_data['as_of_date'])\n    appeals = input_data.get('appeals', [])\n    member = input_data.get('member', {})\n    assume = parse(input_data.get('options', {}).get('assume_appeal_resolution_date'))\n\n    reason_codes = []\n\n    # Member blockers first (stable order)\n    if not bool(member.get('claim_submitted', False)):\n        reason_codes.append('R_MEMBER_NO_CLAIM')\n    if bool(member.get('claim_submitted', False)) and not bool(member.get('claim_approved', False)):\n        reason_codes.append('R_MEMBER_NOT_APPROVED')\n    if not bool(member.get('address_valid', False)):\n        reason_codes.append('R_MEMBER_BAD_ADDRESS')\n\n    member_blocked = len([c for c in reason_codes if c.startswith('R_MEMBER_')]) > 0\n\n    # Identify bulk-gating appeals\n    gating = [a for a in appeals if a.get('scope') == 'class_or_settlement']\n\n    # Determine if all gating appeals are resolved as of as_of\n    all_resolved = True\n    latest_resolved = None\n    pending_any = False\n\n    for a in gating:\n        status = a.get('status')\n        rdate = parse(a.get('resolved_date'))\n        if status != 'resolved' or rdate is None or rdate > as_of:\n            all_resolved = False\n            pending_any = True\n        else:\n            if latest_resolved is None or rdate > latest_resolved:\n                latest_resolved = rdate\n\n    # If member blocked, phase is MEMBER_BLOCKED regardless; dates null.\n    if member_blocked:\n        # Still include appeal-related reasons if bulk is gated (helps distinguish scenarios)\n        if not all_resolved:\n            reason_codes.append('R_BULK_GATED_BY_APPEALS')\n            if pending_any:\n                reason_codes.append('R_PENDING_GATING_APPEAL')\n            if assume is not None:\n                reason_codes.append('R_USE_ASSUMED_RESOLUTION')\n        else:\n            reason_codes.append('R_APPEALS_CLEARED')\n        return {\n            'phase': 'MEMBER_BLOCKED',\n            'earliest_date': None,\n            'latest_date': None,\n            'reason_codes': reason_codes,\n        }\n\n    # Not member-blocked: compute bulk status\n    if not all_resolved:\n        reason_codes.append('R_BULK_GATED_BY_APPEALS')\n        if pending_any:\n            reason_codes.append('R_PENDING_GATING_APPEAL')\n        if assume is not None:\n            reason_codes.append('R_USE_ASSUMED_RESOLUTION')\n            earliest = assume + timedelta(days=ADMIN_EARLIEST_DAYS_AFTER_APPEALS)\n            latest = assume + timedelta(days=ADMIN_LATEST_DAYS_AFTER_APPEALS)\n            return {\n                'phase': 'BULK_WAIT_APPEALS',\n                'earliest_date': fmt(earliest),\n                'latest_date': fmt(latest),\n                'reason_codes': reason_codes,\n            }\n        return {\n            'phase': 'BULK_WAIT_APPEALS',\n            'earliest_date': None,\n            'latest_date': None,\n            'reason_codes': reason_codes,\n        }\n\n    # All gating appeals resolved (or none listed)\n    trigger = latest_resolved if latest_resolved is not None else FINAL_APPROVAL\n    earliest = trigger + timedelta(days=ADMIN_EARLIEST_DAYS_AFTER_APPEALS)\n    latest = trigger + timedelta(days=ADMIN_LATEST_DAYS_AFTER_APPEALS)\n\n    reason_codes.append('R_APPEALS_CLEARED')\n    reason_codes.append('R_QUICKPAY_DIFFERS')\n\n    return {\n        'phase': 'BULK_READY',\n        'earliest_date': fmt(earliest),\n        'latest_date': fmt(latest),\n        'reason_codes': reason_codes,\n    }\n",
+  "test_cases": [
+    {
+      "input": {
+        "as_of_date": "2024-10-10",
+        "appeals": [
+          {
+            "name": "Objector Appeal A",
+            "scope": "class_or_settlement",
+            "status": "pending",
+            "resolved_date": null
+          },
+          {
+            "name": "Morgan & Morgan Appeal",
+            "scope": "fees_only",
+            "status": "pending",
+            "resolved_date": null
+          }
+        ],
+        "member": {
+          "claim_submitted": true,
+          "claim_approved": true,
+          "address_valid": true
+        },
+        "options": {
+          "assume_appeal_resolution_date": null
+        }
+      },
+      "expected_output": {
+        "phase": "BULK_WAIT_APPEALS",
+        "earliest_date": null,
+        "latest_date": null,
+        "reason_codes": [
+          "R_BULK_GATED_BY_APPEALS",
+          "R_PENDING_GATING_APPEAL"
+        ]
+      }
+    },
+    {
+      "input": {
+        "as_of_date": "2024-10-10",
+        "appeals": [
+          {
+            "name": "Objector Appeal A",
+            "scope": "class_or_settlement",
+            "status": "pending",
+            "resolved_date": null
+          }
+        ],
+        "member": {
+          "claim_submitted": true,
+          "claim_approved": true,
+          "address_valid": true
+        },
+        "options": {
+          "assume_appeal_resolution_date": "2025-12-31"
+        }
+      },
+      "expected_output": {
+        "phase": "BULK_WAIT_APPEALS",
+        "earliest_date": "2026-01-30",
+        "latest_date": "2026-04-30",
+        "reason_codes": [
+          "R_BULK_GATED_BY_APPEALS",
+          "R_PENDING_GATING_APPEAL",
+          "R_USE_ASSUMED_RESOLUTION"
+        ]
+      }
+    },
+    {
+      "input": {
+        "as_of_date": "2025-11-26",
+        "appeals": [
+          {
+            "name": "Class/Settlement Appeal",
+            "scope": "class_or_settlement",
+            "status": "resolved",
+            "resolved_date": "2025-11-05"
+          },
+          {
+            "name": "Morgan & Morgan Appeal",
+            "scope": "fees_only",
+            "status": "pending",
+            "resolved_date": null
+          }
+        ],
+        "member": {
+          "claim_submitted": true,
+          "claim_approved": true,
+          "address_valid": true
+        },
+        "options": {
+          "assume_appeal_resolution_date": null
+        }
+      },
+      "expected_output": {
+        "phase": "BULK_READY",
+        "earliest_date": "2025-12-05",
+        "latest_date": "2026-03-05",
+        "reason_codes": [
+          "R_APPEALS_CLEARED",
+          "R_QUICKPAY_DIFFERS"
+        ]
+      }
+    },
+    {
+      "input": {
+        "as_of_date": "2025-11-26",
+        "appeals": [
+          {
+            "name": "Class/Settlement Appeal",
+            "scope": "class_or_settlement",
+            "status": "resolved",
+            "resolved_date": "2025-11-05"
+          }
+        ],
+        "member": {
+          "claim_submitted": false,
+          "claim_approved": false,
+          "address_valid": true
+        },
+        "options": {
+          "assume_appeal_resolution_date": null
+        }
+      },
+      "expected_output": {
+        "phase": "MEMBER_BLOCKED",
+        "earliest_date": null,
+        "latest_date": null,
+        "reason_codes": [
+          "R_MEMBER_NO_CLAIM",
+          "R_APPEALS_CLEARED"
+        ]
+      }
+    },
+    {
+      "input": {
+        "as_of_date": "2025-11-26",
+        "appeals": [
+          {
+            "name": "Class/Settlement Appeal",
+            "scope": "class_or_settlement",
+            "status": "resolved",
+            "resolved_date": "2025-11-05"
+          }
+        ],
+        "member": {
+          "claim_submitted": true,
+          "claim_approved": false,
+          "address_valid": true
+        },
+        "options": {
+          "assume_appeal_resolution_date": null
+        }
+      },
+      "expected_output": {
+        "phase": "MEMBER_BLOCKED",
+        "earliest_date": null,
+        "latest_date": null,
+        "reason_codes": [
+          "R_MEMBER_NOT_APPROVED",
+          "R_APPEALS_CLEARED"
+        ]
+      }
+    },
+    {
+      "input": {
+        "as_of_date": "2025-11-26",
+        "appeals": [
+          {
+            "name": "Class/Settlement Appeal",
+            "scope": "class_or_settlement",
+            "status": "resolved",
+            "resolved_date": "2025-11-05"
+          }
+        ],
+        "member": {
+          "claim_submitted": true,
+          "claim_approved": true,
+          "address_valid": false
+        },
+        "options": {
+          "assume_appeal_resolution_date": null
+        }
+      },
+      "expected_output": {
+        "phase": "MEMBER_BLOCKED",
+        "earliest_date": null,
+        "latest_date": null,
+        "reason_codes": [
+          "R_MEMBER_BAD_ADDRESS",
+          "R_APPEALS_CLEARED"
+        ]
+      }
+    },
+    {
+      "input": {
+        "as_of_date": "2025-11-26",
+        "appeals": [],
+        "member": {
+          "claim_submitted": true,
+          "claim_approved": true,
+          "address_valid": true
+        },
+        "options": {
+          "assume_appeal_resolution_date": null
+        }
+      },
+      "expected_output": {
+        "phase": "BULK_READY",
+        "earliest_date": "2024-10-27",
+        "latest_date": "2025-01-25",
+        "reason_codes": [
+          "R_APPEALS_CLEARED",
+          "R_QUICKPAY_DIFFERS"
+        ]
+      }
+    },
+    {
+      "input": {
+        "as_of_date": "2024-09-28",
+        "appeals": [
+          {
+            "name": "Settlement Appeal X",
+            "scope": "class_or_settlement",
+            "status": "pending",
+            "resolved_date": null
+          }
+        ],
+        "member": {
+          "claim_submitted": false,
+          "claim_approved": false,
+          "address_valid": false
+        },
+        "options": {
+          "assume_appeal_resolution_date": "2025-11-05"
+        }
+      },
+      "expected_output": {
+        "phase": "MEMBER_BLOCKED",
+        "earliest_date": null,
+        "latest_date": null,
+        "reason_codes": [
+          "R_MEMBER_NO_CLAIM",
+          "R_MEMBER_BAD_ADDRESS",
+          "R_BULK_GATED_BY_APPEALS",
+          "R_PENDING_GATING_APPEAL",
+          "R_USE_ASSUMED_RESOLUTION"
+        ]
+      }
+    }
+  ],
+  "timeout_seconds": 120
+}

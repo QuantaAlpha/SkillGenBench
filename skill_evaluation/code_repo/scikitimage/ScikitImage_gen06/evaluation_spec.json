@@ -1,0 +1,34 @@
+{
+  "task_id": "ScikitImage_gen06",
+  "evaluation_type": "heuristic",
+  "output_kind": "image",
+  "task_family": "artifact_transform",
+  "reference_mode": "none",
+  "reference_relpath": "",
+  "reference_type": "none",
+  "reference_strategy": "none",
+  "reference_manifest_relpath": "",
+  "metrics": [
+    "image_open",
+    "image_dimensions",
+    "niqe"
+  ],
+  "thresholds": {
+    "width": 200,
+    "height": 200,
+    "mode": "L",
+    "dtype": "uint8",
+    "unique_values": 2,
+    "allowed_values": [
+      0,
+      255
+    ],
+    "min_foreground_ratio": 0.05,
+    "max_foreground_ratio": 0.95
+  },
+  "required_outputs": [
+    "mask.png"
+  ],
+  "pass_input_dir": false,
+  "notes": "Heuristic evaluation for binary mask generation using Otsu thresholding. Validates: (1) valid PNG image with mode 'L' and dtype uint8, (2) exact dimensions 200×200, (3) exactly two unique pixel values (0 and 255 only), (4) foreground ratio between 5-95% to ensure meaningful segmentation. Histogram similarity metric used to verify binary distribution. No reference needed as Otsu threshold is deterministic for a given input and the binary constraint is absolute."
+}

@@ -1,0 +1,6 @@
+[source]
+source = "code_repo"
+repo_name = "Docling"
+repo_slug = "docling"
+collection_slug = "docling"
+skill_scope = "task"
