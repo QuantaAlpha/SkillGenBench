@@ -36,9 +36,9 @@ bash scripts/pre_repos_and_verify.sh
 ### Set API Credentials
 
 ```bash
-export REPO2SKILL_BASE_URL="https://api.openai.com/v1"   # OpenAI-compatible API
-export REPO2SKILL_API_KEY="sk-your-key-here"
-export REPO2SKILL_MODEL="gpt-4o"
+export BASE_URL="https://api.openai.com/v1"   # OpenAI-compatible API
+export API_KEY="sk-your-key-here"
+export MODEL_NAME="gpt-4o"
 ```
 
 ### Run the Pipeline

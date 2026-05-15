@@ -497,7 +497,7 @@ def main() -> int:
     parser.add_argument("--max-shared-docs", type=int, default=8000, help="Max chars for shared docs")
     parser.add_argument("--max-tools", type=int, default=6000, help="Max chars for helper scripts")
     parser.add_argument("--model-name", help="Model name for output directory (default: from API config)")
-    parser.add_argument("--run-id", help="Run id subdirectory under model (default: REPO2SKILL_RUN_ID env or auto-generated timestamp YYYYMMDD-HHMMSS)")
+    parser.add_argument("--run-id", help="Run id subdirectory under model (default: RUN_ID env or auto-generated timestamp YYYYMMDD-HHMMSS)")
     args = parser.parse_args()
     run_id = get_run_id(args.run_id)
     cfg = load_runtime_config(args.config)

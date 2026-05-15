@@ -23,7 +23,7 @@ except ImportError:  # script-style: same dir on sys.path
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from docker_runner import run_agent_in_docker  # type: ignore
 
-PROXY_PORT = int(os.environ.get("REPO2SKILL_PROXY_PORT", "4000"))
+PROXY_PORT = int(os.environ.get("PROXY_PORT", "4000"))
 PROXY_SCRIPT = Path(__file__).parent / "anthropic_proxy.py"
 
 _proxy_proc: Optional[subprocess.Popen] = None
@@ -40,10 +40,10 @@ def _load_api_config() -> dict[str, str]:
         cfg["api_key"] = str(ns.get("api_key", ""))
         cfg["base_url"] = str(ns.get("base_url", ""))
         cfg["model"] = str(ns.get("model", "gpt-5.2"))
-    cfg["api_key"] = os.environ.get("REPO2SKILL_API_KEY", cfg.get("api_key", ""))
-    cfg["base_url"] = os.environ.get("REPO2SKILL_BASE_URL", cfg.get("base_url", ""))
-    cfg["model"] = os.environ.get("REPO2SKILL_MODEL", cfg.get("model", "gpt-5.2"))
-    api_version = os.environ.get("REPO2SKILL_API_VERSION", "")
+    cfg["api_key"] = os.environ.get("API_KEY", cfg.get("api_key", ""))
+    cfg["base_url"] = os.environ.get("BASE_URL", cfg.get("base_url", ""))
+    cfg["model"] = os.environ.get("MODEL_NAME", cfg.get("model", "gpt-5.2"))
+    api_version = os.environ.get("API_VERSION", "")
     if not api_version and api_key_file.exists():
         import re
         content = api_key_file.read_text(encoding="utf-8")

@@ -10,9 +10,9 @@
 #                 evoskill, skill-creator-v2
 #
 # USAGE:
-#   export REPO2SKILL_BASE_URL="https://api.minimax.chat/v1"
-#   export REPO2SKILL_API_KEY="sk-your-key-here"
-#   export REPO2SKILL_MODEL="MiniMax-M2.7"
+#   export BASE_URL="https://api.minimax.chat/v1"
+#   export API_KEY="sk-your-key-here"
+#   export MODEL_NAME="MiniMax-M2.7"
 #   bash run_test.sh [--task-id <task_id>] [--task-id <task_id2>] ...
 #
 # OPTIONS:
@@ -35,27 +35,27 @@ while [[ $# -gt 0 ]]; do
 done
 
 # ── validate API config ─────────────────────────────────────────────────────
-if [[ -z "${REPO2SKILL_BASE_URL:-}" || -z "${REPO2SKILL_API_KEY:-}" || -z "${REPO2SKILL_MODEL:-}" ]]; then
+if [[ -z "${BASE_URL:-}" || -z "${API_KEY:-}" || -z "${MODEL_NAME:-}" ]]; then
     if [[ -f "$SCRIPT_DIR/API_Key.py" ]]; then
         eval "$(python3 - <<'PYEOF'
 import importlib.util, pathlib
 spec = importlib.util.spec_from_file_location("api_key_mod", pathlib.Path("API_Key.py"))
 m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
 def sh_escape(v): return "'" + str(v).replace("'", "'\\''") + "'"
-print(f"export REPO2SKILL_BASE_URL=${{REPO2SKILL_BASE_URL:-{sh_escape(m.base_url)}}}")
-print(f"export REPO2SKILL_API_KEY=${{REPO2SKILL_API_KEY:-{sh_escape(m.api_key)}}}")
-print(f"export REPO2SKILL_MODEL=${{REPO2SKILL_MODEL:-{sh_escape(m.model)}}}")
+print(f"export BASE_URL=${{BASE_URL:-{sh_escape(m.base_url)}}}")
+print(f"export API_KEY=${{API_KEY:-{sh_escape(m.api_key)}}}")
+print(f"export MODEL_NAME=${{MODEL_NAME:-{sh_escape(m.model)}}}")
 PYEOF
 )"
     fi
 fi
-if [[ -z "${REPO2SKILL_BASE_URL:-}" || -z "${REPO2SKILL_API_KEY:-}" || -z "${REPO2SKILL_MODEL:-}" ]]; then
+if [[ -z "${BASE_URL:-}" || -z "${API_KEY:-}" || -z "${MODEL_NAME:-}" ]]; then
     echo "[ERROR] Missing API config. Set env vars or populate API_Key.py."
     exit 1
 fi
-export REPO2SKILL_BASE_URL REPO2SKILL_API_KEY REPO2SKILL_MODEL
+export BASE_URL API_KEY MODEL_NAME
 
-MODEL_NAME="${REPO2SKILL_MODEL}"
+MODEL_NAME="${MODEL_NAME}"
 
 # ── pick test tasks (one per source) ─────────────────────────────────────────
 if [[ ${#TASK_IDS[@]} -eq 0 ]]; then
@@ -126,9 +126,9 @@ import os, subprocess, sys, time
 from pathlib import Path
 repo = Path.cwd()
 sys.path.insert(0, str(repo / "baseline" / "_shared"))
-base = os.environ.get("REPO2SKILL_BASE_URL")
-key = os.environ.get("REPO2SKILL_API_KEY")
-model = os.environ.get("REPO2SKILL_MODEL")
+base = os.environ.get("BASE_URL")
+key = os.environ.get("API_KEY")
+model = os.environ.get("MODEL_NAME")
 env = {**os.environ, "BACKEND_URL": base, "BACKEND_KEY": key, "BACKEND_MODEL": model, "PROXY_PORT": "4000", "PROXY_USAGE_LOG": os.environ.get("PROXY_USAGE_LOG", "")}
 log = open(sys.argv[1], "wb")
 p = subprocess.Popen([sys.executable, str(repo / "baseline" / "_shared" / "anthropic_proxy.py")],

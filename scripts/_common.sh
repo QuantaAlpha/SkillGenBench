@@ -8,8 +8,8 @@ cd "$_REPO_ROOT"
 # ── Defaults ─────────────────────────────────────────────────────────────────
 MAX_PARALLEL=20
 TRIALS=3
-MODEL_NAME="${REPO2SKILL_MODEL:-}"
-RUN_ID="${REPO2SKILL_RUN_ID:-}"
+MODEL_NAME="${MODEL_NAME:-}"
+RUN_ID="${RUN_ID:-}"
 RUN_ID_EXPLICIT=false
 SKIP_NOSKILL=false
 DRY_RUN=false
@@ -56,26 +56,26 @@ parse_common_args() {
 
 # ── Validate API config ─────────────────────────────────────────────────────
 common_validate_api() {
-    if [[ -z "${REPO2SKILL_BASE_URL:-}" || -z "${REPO2SKILL_API_KEY:-}" || -z "${REPO2SKILL_MODEL:-}" ]]; then
+    if [[ -z "${BASE_URL:-}" || -z "${API_KEY:-}" || -z "${MODEL_NAME:-}" ]]; then
         if [[ -f "$_REPO_ROOT/API_Key.py" ]]; then
             eval "$(python3 - <<'PYEOF'
 import importlib.util, pathlib
 spec = importlib.util.spec_from_file_location("api_key_mod", pathlib.Path("API_Key.py"))
 m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
 def sh_escape(v): return "'" + str(v).replace("'", "'\\''") + "'"
-print(f"export REPO2SKILL_BASE_URL=${{REPO2SKILL_BASE_URL:-{sh_escape(m.base_url)}}}")
-print(f"export REPO2SKILL_API_KEY=${{REPO2SKILL_API_KEY:-{sh_escape(m.api_key)}}}")
-print(f"export REPO2SKILL_MODEL=${{REPO2SKILL_MODEL:-{sh_escape(m.model)}}}")
+print(f"export BASE_URL=${{BASE_URL:-{sh_escape(m.base_url)}}}")
+print(f"export API_KEY=${{API_KEY:-{sh_escape(m.api_key)}}}")
+print(f"export MODEL_NAME=${{MODEL_NAME:-{sh_escape(m.model)}}}")
 PYEOF
 )"
         fi
     fi
-    if [[ -z "${REPO2SKILL_BASE_URL:-}" || -z "${REPO2SKILL_API_KEY:-}" || -z "${REPO2SKILL_MODEL:-}" ]]; then
+    if [[ -z "${BASE_URL:-}" || -z "${API_KEY:-}" || -z "${MODEL_NAME:-}" ]]; then
         echo "[ERROR] Missing API config. Set env vars or populate API_Key.py."
         exit 1
     fi
-    MODEL_NAME="${MODEL_NAME:-${REPO2SKILL_MODEL}}"
-    export REPO2SKILL_BASE_URL REPO2SKILL_API_KEY REPO2SKILL_MODEL
+    MODEL_NAME="${MODEL_NAME:-${MODEL_NAME}}"
+    export BASE_URL API_KEY MODEL_NAME
 }
 
 # ── Claude CLI ───────────────────────────────────────────────────────────────
@@ -92,8 +92,8 @@ common_setup_claude_cli() {
 # ── Anthropic proxy (idempotent — skips if already running) ──────────────────
 common_start_proxy() {
     if [[ "$DRY_RUN" == true ]]; then return 0; fi
-    local port="${REPO2SKILL_PROXY_PORT:-4000}"
-    export REPO2SKILL_PROXY_PORT="$port"
+    local port="${PROXY_PORT:-4000}"
+    export PROXY_PORT="$port"
     local pid_file="/tmp/anthropic_proxy_${port}.pid"
     if no_proxy=127.0.0.1 curl -sf "http://127.0.0.1:${port}/health" &>/dev/null; then
         log "[ok] anthropic proxy already running on :${port}"
@@ -117,9 +117,9 @@ from pathlib import Path
 repo = Path.cwd()
 sys.path.insert(0, str(repo / "baseline" / "_shared"))
 env = {**os.environ,
-       "BACKEND_URL": os.environ.get("REPO2SKILL_BASE_URL"),
-       "BACKEND_KEY": os.environ.get("REPO2SKILL_API_KEY"),
-       "BACKEND_MODEL": os.environ.get("REPO2SKILL_MODEL"),
+       "BACKEND_URL": os.environ.get("BASE_URL"),
+       "BACKEND_KEY": os.environ.get("API_KEY"),
+       "BACKEND_MODEL": os.environ.get("MODEL_NAME"),
        "PROXY_PORT": sys.argv[3],
        "PROXY_USAGE_LOG": os.environ.get("PROXY_USAGE_LOG", "")}
 log = open(sys.argv[1], "wb")
@@ -195,15 +195,15 @@ PYEOF
 # ── Full init ────────────────────────────────────────────────────────────────
 common_init() {
     if [[ "$RUN_ID_EXPLICIT" == true ]]; then
-        export REPO2SKILL_RUN_ID="$RUN_ID"
-        export REPO2SKILL_RUN_ID_AUTO=0
-    elif [[ -n "${REPO2SKILL_RUN_ID:-}" ]]; then
-        RUN_ID="$REPO2SKILL_RUN_ID"
-        export REPO2SKILL_RUN_ID_AUTO=0
+        export RUN_ID="$RUN_ID"
+        export RUN_ID_AUTO=0
+    elif [[ -n "${RUN_ID:-}" ]]; then
+        RUN_ID="$RUN_ID"
+        export RUN_ID_AUTO=0
     else
         RUN_ID="$(date +%Y%m%d-%H%M%S)"
-        export REPO2SKILL_RUN_ID="$RUN_ID"
-        export REPO2SKILL_RUN_ID_AUTO=1
+        export RUN_ID="$RUN_ID"
+        export RUN_ID_AUTO=1
     fi
     common_validate_api
     common_setup_claude_cli
@@ -217,8 +217,8 @@ common_init() {
         fi
         export PATH="$HOME/.local/bin:$PATH"
     fi
-    local run_id_note="$REPO2SKILL_RUN_ID"
-    if [[ "${REPO2SKILL_RUN_ID_AUTO:-0}" == "1" ]]; then
+    local run_id_note="$RUN_ID"
+    if [[ "${RUN_ID_AUTO:-0}" == "1" ]]; then
         run_id_note="$run_id_note (auto)"
     fi
     log "Config: max-parallel=$MAX_PARALLEL  trials=$TRIALS  model=$MODEL_NAME  run_id=$run_id_note"

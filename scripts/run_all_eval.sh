@@ -10,7 +10,7 @@
 #
 # OPTIONS:
 #   --max-parallel N   Parallel eval workers (default: 20)
-#   --model-name NAME  Model output subdirectory (default: $REPO2SKILL_MODEL)
+#   --model-name NAME  Model output subdirectory (default: $MODEL_NAME)
 #   --run-id ID        Specific generated_skills run id; default is latest for model
 #   --trials N         Eval trials per task (default: 3)
 #   --skip-noskill     Skip noskill + naive_prompt eval

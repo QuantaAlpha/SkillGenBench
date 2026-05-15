@@ -142,10 +142,10 @@ def load_runtime_config(config_path: str | None = None) -> RuntimeConfig:
 
 def load_api_config(cfg: RuntimeConfig) -> dict[str, str]:
     """Load API config from env vars first, then from cfg.api_file."""
-    api_key = os.getenv("REPO2SKILL_API_KEY")
-    base_url = os.getenv("REPO2SKILL_BASE_URL")
-    model = os.getenv("REPO2SKILL_MODEL")
-    api_version = os.getenv("REPO2SKILL_API_VERSION", "")
+    api_key = os.getenv("API_KEY")
+    base_url = os.getenv("BASE_URL")
+    model = os.getenv("MODEL_NAME")
+    api_version = os.getenv("API_VERSION", "")
     if api_key and base_url and model:
         result: dict[str, str] = {"api_key": api_key, "base_url": base_url, "model": model}
         if api_version:
@@ -155,7 +155,7 @@ def load_api_config(cfg: RuntimeConfig) -> dict[str, str]:
     if not cfg.api_file.exists():
         print(
             f"[ERROR] API config not found: {cfg.api_file}. "
-            "Create API_Key.py or set REPO2SKILL_API_KEY/BASE_URL/MODEL."
+            "Create API_Key.py or set API_KEY/BASE_URL/MODEL."
         )
         sys.exit(1)
 
@@ -209,7 +209,7 @@ def load_claude_api_config(cfg: RuntimeConfig | None = None) -> dict[str, str]:
                 return matches[-1]
         return None
 
-    explicit_agent_cli = _env_first("CLAUDE_AGENT_CLI", "REPO2SKILL_CLAUDE_AGENT_CLI")
+    explicit_agent_cli = _env_first("CLAUDE_AGENT_CLI", "CLAUDE_AGENT_CLI")
 
     file_ccr_base_url = _file_first("ccr_api_base_url", "ccr_base_url")
     file_ccr_api_key = _file_first("ccr_api_key", "ccr_key")
@@ -222,12 +222,12 @@ def load_claude_api_config(cfg: RuntimeConfig | None = None) -> dict[str, str]:
         or (file_generic_base_url and file_generic_api_key and file_generic_model)
     )
 
-    env_ccr_base_url = _env_first("CCR_API_BASE_URL", "REPO2SKILL_CCR_API_BASE_URL")
-    env_ccr_api_key = _env_first("CCR_API_KEY", "REPO2SKILL_CCR_API_KEY")
-    env_ccr_model = _env_first("CCR_MODEL", "REPO2SKILL_CCR_MODEL")
-    env_generic_base_url = _env_first("REPO2SKILL_BASE_URL")
-    env_generic_api_key = _env_first("REPO2SKILL_API_KEY")
-    env_generic_model = _env_first("REPO2SKILL_MODEL")
+    env_ccr_base_url = _env_first("CCR_API_BASE_URL", "CCR_API_BASE_URL")
+    env_ccr_api_key = _env_first("CCR_API_KEY", "CCR_API_KEY")
+    env_ccr_model = _env_first("CCR_MODEL", "CCR_MODEL")
+    env_generic_base_url = _env_first("BASE_URL")
+    env_generic_api_key = _env_first("API_KEY")
+    env_generic_model = _env_first("MODEL_NAME")
     env_has_ccr = bool(
         (env_ccr_base_url and env_ccr_api_key and env_ccr_model)
         or (env_generic_base_url and env_generic_api_key and env_generic_model)
@@ -235,9 +235,9 @@ def load_claude_api_config(cfg: RuntimeConfig | None = None) -> dict[str, str]:
 
     anthropic_auth_hint = _env_first(
         "ANTHROPIC_API_KEY",
-        "REPO2SKILL_ANTHROPIC_API_KEY",
+        "ANTHROPIC_API_KEY",
         "ANTHROPIC_AUTH_TOKEN",
-        "REPO2SKILL_ANTHROPIC_AUTH_TOKEN",
+        "ANTHROPIC_AUTH_TOKEN",
     ) or _file_first("anthropic_api_key", "anthropic_auth_token")
 
     if explicit_agent_cli:
@@ -261,7 +261,7 @@ def load_claude_api_config(cfg: RuntimeConfig | None = None) -> dict[str, str]:
     if agent_cli == "ccr":
         file_provider_name = _file_first("ccr_provider_name", "ccr_provider")
         provider_name = (
-            _env_first("CCR_PROVIDER_NAME", "REPO2SKILL_CCR_PROVIDER_NAME")
+            _env_first("CCR_PROVIDER_NAME", "CCR_PROVIDER_NAME")
             or file_provider_name
             or "code_repo"
         )
@@ -279,7 +279,7 @@ def load_claude_api_config(cfg: RuntimeConfig | None = None) -> dict[str, str]:
             api_key = env_ccr_api_key or env_generic_api_key
             model = env_ccr_model or env_generic_model
         transformer = (
-            _env_first("CCR_TRANSFORMER", "REPO2SKILL_CCR_TRANSFORMER")
+            _env_first("CCR_TRANSFORMER", "CCR_TRANSFORMER")
             or _file_first("ccr_transformer")
         )
         if not transformer:
@@ -302,7 +302,7 @@ def load_claude_api_config(cfg: RuntimeConfig | None = None) -> dict[str, str]:
             print(
                 "[ERROR] CCR config not found. "
                 "For OpenAI-compatible gateways, provide "
-                "REPO2SKILL_BASE_URL/API_KEY/MODEL "
+                "BASE_URL/API_KEY/MODEL "
                 "(or ccr_* fields, or corresponding fields in API_Key.py)."
             )
             sys.exit(1)
@@ -314,10 +314,10 @@ def load_claude_api_config(cfg: RuntimeConfig | None = None) -> dict[str, str]:
         resolved["CCR_TRANSFORMER"] = str(transformer)
         return resolved
 
-    api_key = _env_first("ANTHROPIC_API_KEY", "REPO2SKILL_ANTHROPIC_API_KEY")
-    auth_token = _env_first("ANTHROPIC_AUTH_TOKEN", "REPO2SKILL_ANTHROPIC_AUTH_TOKEN")
-    base_url = _env_first("ANTHROPIC_BASE_URL", "REPO2SKILL_ANTHROPIC_BASE_URL")
-    model = _env_first("ANTHROPIC_MODEL", "REPO2SKILL_ANTHROPIC_MODEL")
+    api_key = _env_first("ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY")
+    auth_token = _env_first("ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_AUTH_TOKEN")
+    base_url = _env_first("ANTHROPIC_BASE_URL", "ANTHROPIC_BASE_URL")
+    model = _env_first("ANTHROPIC_MODEL", "ANTHROPIC_MODEL")
 
     if not (api_key or auth_token):
         api_key = _file_first("anthropic_api_key")

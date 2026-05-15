@@ -7,8 +7,8 @@ cd "${ROOT_DIR}"
 REPOS_DIR="${ROOT_DIR}/repos"
 mkdir -p "${REPOS_DIR}"
 
-GIT_URL_PREFIX="${REPO2SKILL_GIT_URL_PREFIX:-}"
-GIT_CLONE_RETRY="${REPO2SKILL_GIT_CLONE_RETRY:-2}"
+GIT_URL_PREFIX="${GIT_URL_PREFIX:-}"
+GIT_CLONE_RETRY="${GIT_CLONE_RETRY:-2}"
 
 REPO_NAMES=(
   "AnimeGANv3"
@@ -205,7 +205,7 @@ print_network_tips() {
   cat <<'EOF'
 Network tips if GitHub clone times out:
 - Retry with a proxy, e.g. `HTTPS_PROXY=http://host:port bash pre_repos_and_verify.sh`
-- Or set a URL prefix mirror, e.g. `REPO2SKILL_GIT_URL_PREFIX=https://ghproxy.com/ bash pre_repos_and_verify.sh`
+- Or set a URL prefix mirror, e.g. `GIT_URL_PREFIX=https://ghproxy.com/ bash pre_repos_and_verify.sh`
 - Verify direct access with `git ls-remote https://github.com/<owner>/<repo>`
 - If your environment blocks GitHub, pre-clone the repos elsewhere and copy them into `repos/`
 EOF

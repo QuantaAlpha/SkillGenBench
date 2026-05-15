@@ -15,10 +15,10 @@ RUN_ID_RE = re.compile(r"^\d{8}-\d{6}$")
 
 
 def get_run_id(cli_arg: str | None = None) -> str:
-    """Resolve run_id: CLI arg > REPO2SKILL_RUN_ID env var > auto-timestamp YYYYMMDD-HHMMSS."""
+    """Resolve run_id: CLI arg > RUN_ID env var > auto-timestamp YYYYMMDD-HHMMSS."""
     if cli_arg:
         return cli_arg.strip()
-    env = os.environ.get("REPO2SKILL_RUN_ID", "").strip()
+    env = os.environ.get("RUN_ID", "").strip()
     if env:
         return env
     return datetime.now().strftime("%Y%m%d-%H%M%S")

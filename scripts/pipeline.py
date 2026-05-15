@@ -39,8 +39,8 @@ def resolve_pipeline_run_id(args: argparse.Namespace) -> str | None:
     if args.run_id:
         return get_run_id(args.run_id)
 
-    env_run_id = os.environ.get("REPO2SKILL_RUN_ID", "").strip()
-    env_auto = os.environ.get("REPO2SKILL_RUN_ID_AUTO", "").strip() == "1"
+    env_run_id = os.environ.get("RUN_ID", "").strip()
+    env_auto = os.environ.get("RUN_ID_AUTO", "").strip() == "1"
     if env_run_id and not (args.skip_generate_skills and env_auto):
         return env_run_id
     if args.skip_generate_skills:
@@ -138,10 +138,10 @@ def _evoskill_docker_command(base_cmd: list[str], *, docker_image: str) -> list[
         "no_proxy=127.0.0.1,localhost",
     ]
     for key in (
-        "REPO2SKILL_BASE_URL",
-        "REPO2SKILL_API_KEY",
-        "REPO2SKILL_MODEL",
-        "REPO2SKILL_PROXY_PORT",
+        "BASE_URL",
+        "API_KEY",
+        "MODEL_NAME",
+        "PROXY_PORT",
         "HTTP_PROXY",
         "HTTPS_PROXY",
         "http_proxy",
@@ -229,7 +229,7 @@ def main() -> int:
     parser.add_argument("--skip-eval", action="store_true")
     parser.add_argument("--evoskill-docker-image", default="gittaskbench-claude-light:v1", help="Docker image used for evoskill skill generation")
     parser.add_argument("--model-name", help="Model name for output directory and skill lookup (default: from API config)")
-    parser.add_argument("--run-id", help="Run id subdirectory under model. Generate stages default to REPO2SKILL_RUN_ID or a timestamp; eval-only stages default to latest available for the model unless a run id is explicit.")
+    parser.add_argument("--run-id", help="Run id subdirectory under model. Generate stages default to RUN_ID or a timestamp; eval-only stages default to latest available for the model unless a run id is explicit.")
     parser.add_argument("--enhance-level", type=int, help="Passed through to baselines that support it (e.g. skillseekers 0-3)")
     parser.add_argument("--no-reuse", action="store_true", help="Passed through to skillseekers: skip pre-existing output reuse, always call CLI")
     parser.add_argument("--scope", choices=["task", "agnostic"], default="task",

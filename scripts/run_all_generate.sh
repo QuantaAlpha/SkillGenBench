@@ -11,8 +11,8 @@
 #
 # OPTIONS:
 #   --max-parallel N   Parallel workers (default: 20)
-#   --model-name NAME  Output subdirectory (default: $REPO2SKILL_MODEL)
-#   --run-id ID        Output run id (default: timestamp, shared by REPO2SKILL_RUN_ID)
+#   --model-name NAME  Output subdirectory (default: $MODEL_NAME)
+#   --run-id ID        Output run id (default: timestamp, shared by RUN_ID)
 #   --skip-noskill     Skip noskill trajectory collection for evoskill
 #   --only METHOD      Generate only this method (can repeat)
 #   --dry-run          Print commands without executing

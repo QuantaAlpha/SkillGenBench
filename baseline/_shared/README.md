@@ -100,7 +100,7 @@ A minimal HTTP server on port 4000. No external dependencies — uses only Pytho
 ### 3. API Configuration
 
 Priority order (higher wins):
-1. Environment variables: `REPO2SKILL_API_KEY`, `REPO2SKILL_BASE_URL`, `REPO2SKILL_MODEL`
+1. Environment variables: `API_KEY`, `BASE_URL`, `MODEL_NAME`
 2. `API_Key.py` at repo root (copy from `API_Key.py.example`)
 
 These configure what model the proxy forwards to. Default: `deepseek-v3.1`.
